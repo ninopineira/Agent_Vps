@@ -117,6 +117,16 @@ sudo -u hermes -i hermes config check              # les clés de /etc/hermes do
 sudo systemctl start hermes-gateway
 ```
 
+### 3f. Skills et plugins de Claude Code (facultatif)
+
+Envoie-les depuis le PC avec `.\pc\deploiement.ps1 … -TousLesSkills -TousLesPlugins`, puis :
+
+```bash
+sudo bash /tmp/agent-vps-maj/scripts/06_skills.sh
+```
+
+Le script autorise aussi l'outil `Skill` dans `codeur.conf` si ce n'est pas déjà fait (installations antérieures). Détails : `docs/UTILISATION.md`, section « Skills et plugins ».
+
 ## Étape 4 — Vérifier
 
 ```bash

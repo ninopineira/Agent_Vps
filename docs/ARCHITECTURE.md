@@ -78,6 +78,8 @@ Hermes ── proposer_tache ──▶ proposee ──(30 min sans réponse)─�
 | `/srv/agent/miroirs/` | dépôts nus | agent:codeur 2750 |
 | `/srv/agent-api/budget.db` | dépenses | agent-api |
 | `/home/codeur/projets/` | copies de travail de Claude Code | codeur:agent 2750 |
+| `/home/codeur/.claude/skills/` | skills de Claude Code (`06_skills.sh`) | codeur 700 |
+| `/usr/local/share/agent-vps/plugins/` | plugins de Claude Code, seule marketplace autorisée | root 755 |
 | `/home/hermes/.hermes/` | mémoire, skills, `.env` d'Hermes | hermes 700 |
 | `/etc/hermes/config.yaml` | configuration épinglée | root 644 |
 | `/var/backups/agent-vps/` | sauvegardes (mises à jour) | root 700 |

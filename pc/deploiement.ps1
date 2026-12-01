@@ -7,12 +7,23 @@
   .\pc\deploiement.ps1 -Hote 203.0.113.10 -Utilisateur ninop
 .EXAMPLE
   .\pc\deploiement.ps1 -Hote 203.0.113.10 -Utilisateur ninop -Premiere
+.EXAMPLE
+  .\pc\deploiement.ps1 -Hote 203.0.113.10 -Utilisateur ninop -TousLesSkills -TousLesPlugins
+  Envoie AUSSI les skills et plugins de ton PC, y compris ceux synchronisés depuis claude.ai,
+  dans /tmp/agent-vps-extensions.tgz ; scripts/06_skills.sh les installe pour codeur.
+.EXAMPLE
+  .\pc\deploiement.ps1 -Hote 203.0.113.10 -Utilisateur ninop -Skills docx,pdf -Plugins engineering
+  Seulement ceux-là (noms des dossiers sous ~\.claude\skills et ~\.claude\plugins).
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Hote,
     [Parameter(Mandatory = $true)][string]$Utilisateur,
     [switch]$Premiere,
-    [switch]$SansTests
+    [switch]$SansTests,
+    [string[]]$Skills = @(),
+    [string[]]$Plugins = @(),
+    [switch]$TousLesSkills,
+    [switch]$TousLesPlugins
 )
 $ErrorActionPreference = "Stop"
 $Racine = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -40,6 +51,96 @@ scp $archive "${Utilisateur}@${Hote}:/tmp/agent-vps.tgz"
 if ($LASTEXITCODE -ne 0) { throw "scp a échoué." }
 Remove-Item $archive
 
+# ------------------------------------------------------------- skills et plugins (facultatif)
+# Ceux synchronisés depuis claude.ai ne se chargent pas sur le VPS (jeton setup-token) : on les copie.
+$Claude = Join-Path $env:USERPROFILE ".claude"
+$NomValide = '^[a-z0-9][a-z0-9._-]{0,63}$'
+
+# Skills personnels (skills\<nom>) puis synchronisés (skills\synced\<id>\<nom>) ; le personnel l'emporte.
+function Get-SkillsDuPc {
+    $trouves = [ordered]@{}
+    $racines = @(Join-Path $Claude "skills") +
+        @(Get-ChildItem (Join-Path $Claude "skills\synced") -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.FullName })
+    foreach ($r in $racines) {
+        Get-ChildItem $r -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -ne "synced" -and (Test-Path (Join-Path $_.FullName "SKILL.md")) } |
+            ForEach-Object { if (-not $trouves.Contains($_.Name)) { $trouves[$_.Name] = $_.FullName } }
+    }
+    return $trouves
+}
+
+# Plugins installés (plugins\installed_plugins.json, dernière version) puis synchronisés
+# (plugins\synced\<id>\<nom>). Clé : nom du plugin sur ce PC.
+function Get-PluginsDuPc {
+    $trouves = [ordered]@{}
+    $installes = Join-Path $Claude "plugins\installed_plugins.json"
+    if (Test-Path $installes) {
+        $json = Get-Content $installes -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($p in $json.plugins.PSObject.Properties) {
+            $nom = $p.Name.Split("@")[0]
+            $chemin = @($p.Value)[-1].installPath
+            if ($chemin -and (Test-Path $chemin) -and -not $trouves.Contains($nom)) { $trouves[$nom] = $chemin }
+        }
+    }
+    Get-ChildItem (Join-Path $Claude "plugins\synced") -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ChildItem $_.FullName -Directory } |
+        Where-Object { Test-Path (Join-Path $_.FullName ".claude-plugin\plugin.json") } |
+        ForEach-Object { if (-not $trouves.Contains($_.Name)) { $trouves[$_.Name] = $_.FullName } }
+    return $trouves
+}
+
+# Copie sans liens ni jonctions (/XJ), sans dépôt git, dépendances installées ni marqueurs d'usage.
+function Copy-Extension($source, $cible) {
+    robocopy $source $cible /E /XJ /XD .git .in_use node_modules /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "copie échouée : $source" }
+    $global:LASTEXITCODE = 0
+}
+
+if ($TousLesSkills -or $TousLesPlugins -or $Skills.Count -or $Plugins.Count) {
+    $attente = Join-Path $env:TEMP "agent-vps-extensions"
+    if (Test-Path $attente) { Remove-Item -Recurse -Force $attente }
+    New-Item -ItemType Directory $attente | Out-Null
+
+    $dispo = Get-SkillsDuPc
+    $choix = if ($TousLesSkills) { @($dispo.Keys) } else { $Skills }
+    foreach ($nom in $choix) {
+        if ($nom -notmatch $NomValide) { throw "nom de skill invalide : $nom" }
+        if (-not $dispo.Contains($nom)) { throw "skill introuvable sur ce PC : $nom" }
+        Copy-Extension $dispo[$nom] (Join-Path $attente "skills\$nom")
+    }
+    if ($choix.Count) { Write-Host "==> Skills ($($choix.Count)) : $($choix -join ', ')" -ForegroundColor Cyan }
+
+    $dispo = Get-PluginsDuPc
+    $choix = if ($TousLesPlugins) { @($dispo.Keys) } else { $Plugins }
+    $envoyes = @()
+    foreach ($nom in $choix) {
+        if (-not $dispo.Contains($nom)) { throw "plugin introuvable sur ce PC : $nom" }
+        $manifeste = Join-Path $dispo[$nom] ".claude-plugin\plugin.json"
+        if (-not (Test-Path $manifeste)) {
+            Write-Warning "$nom : pas de .claude-plugin\plugin.json (décrit par sa marketplace), non copiable : ignoré."
+            continue
+        }
+        # Sur le VPS, le dossier porte le nom déclaré dans plugin.json (exigé par la marketplace).
+        $nomPlugin = (Get-Content $manifeste -Raw -Encoding UTF8 | ConvertFrom-Json).name
+        if ($nomPlugin -notmatch $NomValide) { throw "nom de plugin invalide : $nomPlugin" }
+        Copy-Extension $dispo[$nom] (Join-Path $attente "plugins\$nomPlugin")
+        $envoyes += $nomPlugin
+    }
+    if ($envoyes.Count) { Write-Host "==> Plugins ($($envoyes.Count)) : $($envoyes -join ', ')" -ForegroundColor Cyan }
+
+    $dossiers = @("skills", "plugins" | Where-Object { Test-Path (Join-Path $attente $_) })
+    if (-not $dossiers.Count) { throw "aucun skill ni plugin à envoyer." }
+    $archiveExt = Join-Path $env:TEMP "agent-vps-extensions.tgz"
+    tar -czf $archiveExt -C $attente $dossiers
+    if ($LASTEXITCODE -ne 0) { throw "tar a échoué (skills et plugins)." }
+    scp $archiveExt "${Utilisateur}@${Hote}:/tmp/agent-vps-extensions.tgz"
+    if ($LASTEXITCODE -ne 0) { throw "scp a échoué (skills et plugins)." }
+    Remove-Item $archiveExt
+    Remove-Item -Recurse -Force $attente
+    $extensions = $true
+}
+
 Write-Host ""
 Write-Host "Copie terminée. Sur le VPS (relis d'abord ce que fait chaque script) :" -ForegroundColor Green
 Write-Host "  cd /tmp && sudo rm -rf /tmp/agent-vps-maj && mkdir /tmp/agent-vps-maj && tar -xzf /tmp/agent-vps.tgz -C /tmp/agent-vps-maj"
@@ -52,4 +153,7 @@ if ($Premiere) {
     Write-Host "  (détail : docs/INSTALLATION.md)"
 } else {
     Write-Host "  sudo bash /tmp/agent-vps-maj/scripts/mise_a_jour.sh"
+}
+if ($extensions) {
+    Write-Host "  sudo bash /tmp/agent-vps-maj/scripts/06_skills.sh      # skills et plugins de codeur"
 }

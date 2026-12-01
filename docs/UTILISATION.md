@@ -69,6 +69,23 @@ sudo bash /tmp/agent-vps-maj/scripts/mise_a_jour.sh
 
 La mise à jour sauvegarde les bases, garde tes secrets et ta configuration, puis redémarre les services. Une tâche en cours serait interrompue : vérifie `/taches` avant.
 
+## Skills et plugins de Claude Code
+
+Claude Code tourne sous `codeur` sur le VPS, avec le jeton `setup-token`. Il ne voit donc ni les skills et plugins de ton PC, ni ceux synchronisés depuis claude.ai (`docx`, `pdf`, `engineering`…) : avec ce jeton, la synchronisation est coupée. On les copie depuis le PC :
+
+```powershell
+.\pc\deploiement.ps1 -Hote <IP> -Utilisateur <toi> -TousLesSkills -TousLesPlugins
+# ou au choix : -Skills docx,pdf -Plugins engineering,frontend-design
+```
+
+Puis, sur le VPS, après la mise à jour : `sudo bash /tmp/agent-vps-maj/scripts/06_skills.sh`. Un skill ou plugin déjà présent sous le même nom est remplacé, les autres sont gardés. Pour suivre les nouvelles versions, relance les deux commandes.
+
+- Les skills vont dans `/home/codeur/.claude/skills`. Les plugins vont dans une marketplace locale, `/usr/local/share/agent-vps/plugins` (root), la seule autorisée : Claude Code peut les lire, pas les modifier.
+- **Neutralisés** : `allowed-tools` (il accorderait des outils hors de la liste `OUTILS`, par exemple `eas` chez `expo`, qui publie des mises à jour) et les hooks des plugins (commandes lancées sans contrôle de permission). Le reste du skill fonctionne.
+- **Sans effet sur le VPS** : les serveurs MCP des plugins (`chrome-devtools-mcp`, `dart-flutter`, ceux d'`engineering`), ignorés par `--strict-mcp-config`, et les skills qui pilotent ton navigateur, ton bureau ou tes connecteurs claude.ai (`chrome-browser`, `built-in-browser`, `computer-use`, `google-workspace`, `docs`, `morning`).
+- **Non copiable** : `typescript-lsp`, qui n'a pas de fichiers propres (il est décrit par sa marketplace) et demanderait en plus l'outil `LSP` et le serveur de langage.
+- **Skills propres à un projet** : mets-les dans le dépôt, sous `.claude/skills/<nom>/SKILL.md`. Claude Code les charge à chaque tâche, sans rien installer sur le VPS.
+
 ## Journaux utiles
 
 ```bash

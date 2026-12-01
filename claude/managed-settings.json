@@ -14,6 +14,9 @@
     ],
     "disableBypassPermissionsMode": "disable"
   },
+  "strictKnownMarketplaces": [
+    { "source": "directory", "path": "/usr/local/share/agent-vps/plugins" }
+  ],
   "env": {
     "DISABLE_AUTOUPDATER": "1"
   }

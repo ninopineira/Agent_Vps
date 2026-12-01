@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import re
 import shutil
 import subprocess
@@ -100,6 +101,35 @@ def test_lanceur_codeur():
         assert f"Bash({motif} *)" in interdits
     autorises = conf.split("OUTILS=")[1].split("OUTILS_INTERDITS=")[0]
     assert not re.search(r"[\",]Bash[,\"]", autorises), "jamais de Bash sans restriction"
+    assert re.search(r"[\",]Skill,", autorises), (
+        "Skill autorisé, sinon les skills sont inutilisables"
+    )
+
+
+def test_skills_et_plugins():
+    """Marketplace locale root seule ; allowed-tools et hooks neutralisés ; jamais root chez codeur."""
+    reglages = json.loads(lire("claude/managed-settings.json"))
+    script = lire("scripts/06_skills.sh")
+    marche = re.search(r'^MARCHE="([^"]+)"', script, re.M).group(1)
+    assert reglages["strictKnownMarketplaces"] == [{"source": "directory", "path": marche}]
+    assert marche.startswith("/usr/local/"), "catalogue hors de portée de codeur"
+    for attendu in (
+        "s/^allowed-tools:/x-allowed-tools-retire-agent-vps:/",
+        "del(.hooks)",
+        '/plugins/$nom/hooks"',
+        "! -type f ! -type d",  # liens et fichiers spéciaux refusés
+        'chown -R root:root "$MARCHE"',
+    ):
+        assert attendu in script, attendu
+    racine = [ligne for ligne in script.splitlines() if not ligne.lstrip().startswith("c ")]
+    assert not [
+        ligne
+        for ligne in racine
+        if re.match(r"\s*(rm|mv|cp|tar|chmod|chown|mkdir|sed)\b.*\$(SKILLS|HOME_CODEUR)", ligne)
+    ], "jamais de commande root dans le dossier de codeur"
+    deploiement = lire("pc/deploiement.ps1")
+    for option in ("-TousLesSkills", "-TousLesPlugins", "/XJ", "agent-vps-extensions.tgz"):
+        assert option in deploiement, option
 
 
 def test_configuration_hermes():

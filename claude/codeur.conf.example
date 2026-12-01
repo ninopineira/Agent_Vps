@@ -12,7 +12,8 @@ GIT_EMAIL="agent-vps@localhost"
 # Outils que Claude Code peut utiliser SANS confirmation (--allowedTools). Tout le reste est refusé
 # (--permission-mode dontAsk). Lancer npm/python/pytest revient à exécuter du code : c'est voulu,
 # l'utilisateur codeur n'a accès ni à GitHub, ni au trading, ni aux secrets de l'agent.
-OUTILS="Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,\
+# Skill : skills de /home/codeur/.claude/skills (06_skills.sh), des plugins et du dépôt (.claude/skills/).
+OUTILS="Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,Skill,\
 Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git add *),Bash(git commit *),\
 Bash(git branch *),Bash(git switch *),Bash(git checkout *),Bash(git mv *),Bash(git rm *),Bash(git restore *),\
 Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(wc *),Bash(mkdir *),Bash(cp *),Bash(mv *),Bash(touch *),\

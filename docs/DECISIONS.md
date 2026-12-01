@@ -1,0 +1,21 @@
+# Décisions et vérifications
+
+Vérifications de documentation faites le **2026-12-01**. À revoir lors des mises à jour d'Hermes, de Claude Code ou d'Ollama.
+
+| N° | Sujet | Constat (source) | Décision |
+|---|---|---|---|
+| D1 | Tarifs | Claude Haiku 5.5 : 0,10 $ / 0,50 $ par million de tokens (prompts ≤ 100 000 tokens ; 0,50 $ / 2,50 $ au-delà). Sonnet 5.5 : 2 $ / 10 $, lecture de cache 0,10 $. | `budget.tarifs` ; écriture de cache = 1,25 × l'entrée (5 min) et 2 × (1 h). À mettre à jour si les prix changent. |
+| D2 | Usage renvoyé par l'API | `usage` : `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, détail `cache_creation.ephemeral_1h_input_tokens`. En flux : `message_start` puis `message_delta` (cumulé). | Le proxy fusionne les deux en flux. |
+| D3 | Plafond 5 € | Pas de plafond mensuel en euros côté Hermes. | Proxy local + crédit prépayé sans rechargement côté Console (deuxième barrière). |
+| D4 | Fournisseur d'Hermes | Doc Hermes « AI Providers » : `providers.<nom>` avec `api`, `key_env`, `transport: anthropic_messages`, et `model.provider: custom:<nom>`. Le `base_url` du fournisseur natif `anthropic` n'est pas documenté. | Fournisseur personnalisé `budget` → proxy. Le proxy accepte `/v1/messages` et `/messages`, car le chemin exact ajouté par Hermes n'est pas documenté. |
+| D5 | Repli d'Hermes | `fallback_providers` existe, mais sa syntaxe n'est pas dans les pages lues. | Le repli est fait par le proxy, pas par Hermes. |
+| D6 | Modèle local | Ollama expose `/v1/messages` (compatible Anthropic) : flux, outils ; pas de `tool_choice`, de cache ni de `count_tokens`. Hermes demande ≥ 64 000 tokens de contexte avec outils ; le contexte ne se règle pas par l'API compatible. | Le proxy retire les champs non gérés ; modèle `agent-local` créé avec `PARAMETER num_ctx` (pas `OLLAMA_CONTEXT_LENGTH`, qui toucherait aussi le modèle du trading). |
+| D7 | Claude Code sans surveillance | `claude -p`, `--output-format json` (`result`, `is_error`, `num_turns`, `total_cost_usd`, `subtype`), `--max-turns`, `--permission-mode dontAsk`, `--permission-prompts none`, `--allowedTools` / `--disallowedTools` (syntaxe `Bash(cmd *)`), `--strict-mcp-config`. | Lanceur `agent-codeur`. |
+| D8 | Abonnement en automatique | `claude setup-token` : jeton d'un an « pour les pipelines CI et les scripts », sur l'abonnement Pro/Max ; variable `CLAUDE_CODE_OAUTH_TOKEN`. `--bare` ne lit PAS ce jeton. `ANTHROPIC_API_KEY` passe avant le jeton dans l'ordre d'authentification. | Pas de `--bare` ; le lanceur retire toute clé API de l'environnement. |
+| D9 | Installation de Claude Code | Dépôt apt officiel signé (canal `stable`), empreinte `31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE`. Paquets apt sans mise à jour automatique. | `03_claude_code.sh` vérifie l'empreinte ; mises à jour par `apt upgrade`. |
+| D10 | Réglages verrouillés | `/etc/claude-code/managed-settings.json` ; règles de chemin absolues en `//`. | Lectures de `/etc`, `/srv`, `/opt` refusées ; mode bypass désactivé. |
+| D11 | Méthode 2 du guide (`claude-subscription-directsdk`) | Greffon communautaire qui utilise l'abonnement hors du binaire officiel. | **Écartée** (conformité aux conditions d'Anthropic). Seul le binaire officiel `claude` est utilisé. |
+| D12 | Hermes sans terminal | Le guide de départ faisait lancer `claude -p` par Hermes dans son terminal. | Remplacé par l'outil MCP `proposer_tache` + confirmation Telegram + exécuteur séparé. |
+| D13 | Jeton GitHub hors de portée de Claude Code | Un script de test modifié par Claude Code pourrait lire l'environnement d'un processus du même utilisateur. | Utilisateurs distincts (`agent` / `codeur`), échange par miroirs nus ; jeton passé à git par `GIT_CONFIG_*` (pas dans `ps`). |
+| D14 | Nommage des outils MCP | `mcp` 2.3 : `MCPServer.tool(name=…)`. | Noms fixés explicitement ; test sur la liste exacte. |
+| D15 | Désactivation des outils d'Hermes | Seule la clé `agent.disabled_toolsets` est documentée, avec le nom `browser` confirmé. | `browser` dans la config ; terminal, file et code_execution désactivés à la main avec `hermes tools` (étape d'installation), plus le backend Docker absent et les approbations manuelles. |

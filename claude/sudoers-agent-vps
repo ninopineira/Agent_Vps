@@ -1,0 +1,4 @@
+# /etc/sudoers.d/agent-vps (root:root 440) — vérifié par visudo avant installation.
+# L'exécuteur (utilisateur agent) peut lancer UNIQUEMENT le lanceur agent-codeur, en tant que codeur,
+# sans mot de passe. Aucun autre programme, aucun autre utilisateur.
+agent ALL=(codeur) NOPASSWD: /usr/local/lib/agent-vps/agent-codeur

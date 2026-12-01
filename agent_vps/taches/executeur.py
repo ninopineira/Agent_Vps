@@ -1,0 +1,265 @@
+"""Exécuteur (utilisateur agent) : prend les tâches CONFIRMÉES, une à la fois, et les mène au bout.
+
+Étapes : projet (création éventuelle du dépôt privé) → miroir à jour → préparation de la branche
+(codeur) → Claude Code (codeur, abonnement) → commit des restes (codeur) → lecture de la branche
+dans le miroir → push + pull request (agent, jeton GitHub) → résultat en base → bot Contrôle.
+Claude Code ne pousse jamais lui-même et n'a aucun accès au jeton GitHub.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+import time
+from pathlib import Path
+from typing import Any
+
+from ..config import Settings
+from ..db import Horloge, iso, utcnow
+from . import depot
+from .github import ServiceGitHub
+from .gitops import Miroirs
+from .lanceur import Lanceur, Resultat
+from .modeles import slug
+
+log = logging.getLogger(__name__)
+EN_COURS = ("en_cours", "annulation_demandee")
+
+
+class Annulation(Exception):
+    pass
+
+
+class ErreurTache(RuntimeError):
+    pass
+
+
+def analyser_sortie(r: Resultat) -> dict[str, Any]:
+    """Sortie `--output-format json` de Claude Code : dernier objet JSON de stdout."""
+    for ligne in reversed(r.stdout.strip().splitlines()):
+        ligne = ligne.strip()
+        if ligne.startswith("{"):
+            try:
+                d = json.loads(ligne)
+                if isinstance(d, dict):
+                    return d
+            except ValueError:
+                continue
+    return {
+        "is_error": True,
+        "result": (r.stderr or r.stdout).strip()[-1500:] or f"code de sortie {r.code}",
+    }
+
+
+def consigne_claude(t: dict[str, Any], branche: str, base: str, nouveau_projet: bool) -> str:
+    lignes = [
+        f"# Tâche n°{t['id']} — {t['titre']}",
+        "",
+        "Tu es lancé automatiquement sur le VPS de l'utilisateur, sans personne pour répondre à tes questions.",
+        f"- Projet : {t['projet']}. Tu es sur la branche `{branche}`, créée depuis `{base}`.",
+        "- Respecte le fichier CLAUDE.md du projet s'il existe.",
+        "- Travaille par petits commits clairs (git add puis git commit).",
+        "- Ne fais PAS de git push et ne modifie pas la configuration git : le système publie la branche "
+        "et ouvre la pull request lui-même.",
+        "- S'il manque une information, fais l'hypothèse la plus raisonnable et signale-la dans ton résumé.",
+        "- Lance les tests ou vérifications disponibles avant de finir.",
+        "- Termine par un résumé en français (10 lignes au plus) : ce qui a été fait, les tests lancés et "
+        "leur résultat, ce qui reste à faire.",
+    ]
+    if nouveau_projet:
+        lignes.append(
+            "- C'est un NOUVEAU projet vide : crée la structure de base, un README.md et un CLAUDE.md "
+            "qui décrit le projet et ses commandes de test."
+        )
+    lignes += [
+        "",
+        "## Demande (transmise par Hermes, confirmée par l'utilisateur)",
+        "",
+        t["consigne"],
+    ]
+    return "\n".join(lignes) + "\n"
+
+
+class Executeur:
+    def __init__(
+        self,
+        settings: Settings,
+        conn: sqlite3.Connection,
+        lanceur: Lanceur,
+        miroirs: Miroirs,
+        github: ServiceGitHub | None,
+        horloge: Horloge = utcnow,
+    ) -> None:
+        self.s, self.conn, self.lanceur, self.miroirs = settings, conn, lanceur, miroirs
+        self.github, self.horloge = github, horloge
+
+    # ------------------------------------------------------------------ boucle
+    def tour(self) -> bool:
+        """Traite au plus une tâche. Renvoie vrai si une tâche a été prise."""
+        maintenant = self.horloge()
+        debut_jour = maintenant.replace(hour=0, minute=0, second=0, microsecond=0)
+        if depot.executions_depuis(self.conn, debut_jour) >= self.s.taches.executions_max_jour:
+            return (
+                False  # les tâches confirmées attendent le lendemain (le bot Contrôle le signale)
+            )
+        t = depot.prendre_suivante(self.conn, maintenant)
+        if t is None:
+            return False
+        log.info("tâche prise", extra={"donnees": {"id": t["id"], "projet": t["projet"]}})
+        self.executer(t)
+        return True
+
+    def executer(self, t: dict[str, Any]) -> None:
+        try:
+            self._etapes(t)
+        except Annulation:
+            depot.transition(self.conn, t["id"], EN_COURS, "annulee", fin=iso(self.horloge()))
+        except Exception as e:
+            log.exception("tâche en échec", extra={"donnees": {"id": t["id"]}})
+            depot.transition(
+                self.conn, t["id"], EN_COURS, "echouee", fin=iso(self.horloge()),
+                erreur=f"{type(e).__name__} : {e}"[:800],
+            )  # fmt: skip
+
+    def _annulee(self, id_: int) -> bool:
+        return depot.statut(self.conn, id_) == "annulation_demandee"
+
+    def _verifier(self, id_: int) -> None:
+        if self._annulee(id_):
+            raise Annulation
+
+    # ------------------------------------------------------------------ étapes
+    def _projet(self, t: dict[str, Any]) -> dict[str, Any]:
+        p = depot.projet(self.conn, t["projet"])
+        if p is not None:
+            return p
+        maintenant = self.horloge()
+        if t["depot_github"]:
+            if self.github is None:
+                raise ErreurTache("GitHub n'est pas configuré sur ce VPS")
+            base = self.github.branche_defaut(t["depot_github"])
+            return depot.enregistrer_projet(
+                self.conn, t["projet"], t["depot_github"], base, maintenant
+            )
+        if t["nouveau"]:
+            depot_gh = None
+            if self.github is not None and self.s.github.creer_depots:
+                depot_gh = self.github.creer_depot(t["projet"], t["titre"])
+            return depot.enregistrer_projet(self.conn, t["projet"], depot_gh, "main", maintenant)
+        raise ErreurTache(f"projet inconnu : {t['projet']}")
+
+    def _etapes(self, t: dict[str, Any]) -> None:
+        id_ = t["id"]
+        p = self._projet(t)
+        nom, depot_gh = p["nom"], p["depot_github"]
+        base = t["branche_base"] or p["branche_base"]
+        branche = f"{self.s.taches.branche_prefixe}/{id_}-{slug(t['titre'])}"
+        self.miroirs.assurer(nom)
+        if depot_gh:
+            self.miroirs.synchroniser(nom, depot_gh)
+        existantes = self.miroirs.branches(nom)
+        base_existait = base in existantes
+        if not base_existait and existantes:
+            raise ErreurTache(
+                f"branche de base introuvable : {base} (branches : {', '.join(existantes[:10])})"
+            )
+        self._verifier(id_)
+
+        self.lanceur.preparer(nom, base, branche)
+        dossier = Path(self.s.chemins.consignes)
+        dossier.mkdir(parents=True, exist_ok=True)
+        consigne = dossier / f"{id_}.md"
+        consigne.write_text(consigne_claude(t, branche, base, not base_existait), encoding="utf-8")
+        depot.mettre_a_jour(self.conn, id_, branche=branche)
+        self._verifier(id_)
+
+        r = self.lanceur.executer(
+            nom,
+            consigne,
+            int(t["max_tours"]),
+            self.s.claude_code.modele,
+            lambda: self._annulee(id_),
+            self.s.taches.duree_max_min * 60,
+        )
+        if r.interruption == "annulation":
+            raise Annulation
+        sortie = analyser_sortie(r)
+
+        message = dossier / f"{id_}.commit.txt"
+        message.write_text(
+            f"Tâche n°{id_} : {t['titre']}\n\nTravail restant non commité par Claude Code.\n",
+            encoding="utf-8",
+        )
+        self.lanceur.finaliser(nom, message)
+        self.miroirs.recuperer(nom, [branche] if base_existait else [base, branche])
+        n = self.miroirs.nb_commits(nom, base, branche)
+        diff = self.miroirs.diffstat(nom, base, branche)
+
+        pr_url = None
+        if n > 0 and depot_gh and self.github is not None:
+            if not base_existait:
+                self.miroirs.pousser(nom, depot_gh, [base])
+            self.miroirs.pousser(nom, depot_gh, [branche])
+            corps = (
+                f"Tâche n°{id_} proposée par Hermes et confirmée sur Telegram, réalisée par Claude Code.\n\n"
+                f"## Demande\n\n{t['consigne']}\n\n## Résumé de Claude Code\n\n{sortie.get('result', '')}"
+            )
+            pr_url = self.github.ouvrir_pr(depot_gh, branche, base, f"[Hermes] {t['titre']}", corps)
+
+        erreur = None
+        if r.interruption == "delai":
+            erreur = (
+                f"durée maximale atteinte ({self.s.taches.duree_max_min} min) : travail partiel"
+            )
+        elif sortie.get("is_error"):
+            erreur = f"Claude Code : {sortie.get('subtype') or 'erreur'}"
+        resume = str(sortie.get("result") or "")[:3000] or ("aucune modification" if n == 0 else "")
+        depot.transition(
+            self.conn,
+            id_,
+            EN_COURS,
+            "echouee" if erreur else "reussie",
+            fin=iso(self.horloge()),
+            nb_commits=n,
+            diffstat=diff,
+            pr_url=pr_url,
+            resume=resume,
+            tours=sortie.get("num_turns"),
+            cout_equivalent_usd=sortie.get("total_cost_usd"),
+            erreur=erreur,
+        )
+        log.info("tâche terminée", extra={"donnees": {"id": id_, "commits": n, "pr": bool(pr_url)}})
+
+
+def main() -> int:
+    import os
+
+    from .. import db
+    from ..config import charger
+    from ..journal import configurer
+    from .github import GitHubAPI
+    from .gitops import env_jeton_github
+    from .lanceur import LanceurSudo
+
+    configurer()
+    s = charger()
+    conn = db.connecter(s.chemins.base_agent, db.SCHEMA_AGENT)
+    jeton = os.environ.get("GITHUB_TOKEN", "").strip()
+    github = GitHubAPI(s.github, jeton) if s.github.active and jeton else None
+    if s.github.active and not jeton:
+        log.warning("GitHub activé mais GITHUB_TOKEN vide : les projets restent locaux")
+    miroirs = Miroirs(
+        s.chemins.miroirs,
+        s.chemins.projets_codeur,
+        env_auth=env_jeton_github(jeton) if jeton else None,
+    )
+    ex = Executeur(s, conn, LanceurSudo(s.chemins.lanceur_codeur), miroirs, github)
+    log.info("exécuteur démarré")
+    while True:
+        try:
+            if not ex.tour():
+                time.sleep(s.taches.intervalle_s)
+        except Exception:
+            log.exception("erreur de l'exécuteur")
+            time.sleep(30)

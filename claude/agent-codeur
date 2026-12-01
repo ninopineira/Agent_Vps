@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Lanceur des étapes exécutées en tant que « codeur ». Installé en /usr/local/lib/agent-vps/agent-codeur
+# (root:root 755) par 03_claude_code.sh. C'est le SEUL programme que l'utilisateur agent peut lancer
+# en tant que codeur (règle /etc/sudoers.d/agent-vps). Il valide tous ses arguments.
+#
+#   agent-codeur preparer  <projet> <branche_base> <branche>
+#   agent-codeur executer  <projet> <fichier_consigne> <max_tours> [modele]
+#   agent-codeur finaliser <projet> <fichier_message>
+set -euo pipefail
+umask 027                                   # fichiers lisibles par le groupe agent (lecture des branches)
+
+CONF=/etc/agent-vps/codeur.conf             # MIROIRS, PROJETS, CONSIGNES, GIT_NOM, GIT_EMAIL, OUTILS, OUTILS_INTERDITS
+# shellcheck source=/dev/null
+. "$CONF"
+: "${MIROIRS:?}" "${PROJETS:?}" "${CONSIGNES:?}" "${GIT_NOM:?}" "${GIT_EMAIL:?}" "${OUTILS:?}" "${OUTILS_INTERDITS:?}"
+
+erreur() { echo "agent-codeur : $*" >&2; exit 2; }
+valider_projet() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || erreur "nom de projet invalide"; }
+valider_branche() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ && "$1" != *..* ]] || erreur "nom de branche invalide"; }
+valider_fichier() {                         # uniquement un fichier déposé par agent dans CONSIGNES
+  [[ "$1" =~ ^[A-Za-z0-9/._-]+$ && "$1" != *..* && "$(dirname "$1")" == "$CONSIGNES" && -f "$1" ]] \
+    || erreur "fichier refusé : $1"
+}
+# git avec une identité fixe ; safe.directory pour lire le miroir (propriété d'agent).
+g() { git -c safe.directory='*' -c protocol.file.allow=always -c user.name="$GIT_NOM" -c user.email="$GIT_EMAIL" "$@"; }
+
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+  preparer)
+    [[ $# -eq 3 ]] || erreur "usage : preparer <projet> <branche_base> <branche>"
+    projet=$1; base=$2; branche=$3
+    valider_projet "$projet"; valider_branche "$base"; valider_branche "$branche"
+    miroir="$MIROIRS/$projet.git"; dossier="$PROJETS/$projet"
+    [[ -f "$miroir/HEAD" ]] || erreur "miroir absent : $miroir"
+    if [[ ! -d "$dossier/.git" ]]; then
+      mkdir -p "$dossier"
+      g -C "$dossier" init -q
+      g -C "$dossier" remote add origin "$miroir"
+    fi
+    g -C "$dossier" remote set-url origin "$miroir"      # la seule source : le miroir local
+    g -C "$dossier" fetch -q --prune origin
+    if g -C "$dossier" rev-parse -q --verify "refs/remotes/origin/$base" >/dev/null; then
+      g -C "$dossier" checkout -q -f -B "$branche" "origin/$base"
+    else                                                  # projet neuf : premier commit sur la base
+      if ! g -C "$dossier" rev-parse -q --verify "refs/heads/$base" >/dev/null; then
+        g -C "$dossier" symbolic-ref HEAD "refs/heads/$base"
+        g -C "$dossier" commit -q --allow-empty -m "Initialisation du projet"
+      fi
+      g -C "$dossier" checkout -q -f -B "$branche" "$base"
+    fi
+    g -C "$dossier" clean -q -fd                          # copie de travail propre (fichiers ignorés gardés)
+    ;;
+
+  executer)
+    [[ $# -eq 3 || $# -eq 4 ]] || erreur "usage : executer <projet> <fichier_consigne> <max_tours> [modele]"
+    projet=$1; consigne=$2; tours=$3; modele=${4:-}
+    valider_projet "$projet"; valider_fichier "$consigne"
+    [[ "$tours" =~ ^[0-9]{1,3}$ && "$tours" -ge 1 ]] || erreur "max_tours invalide"
+    [[ -z "$modele" || "$modele" =~ ^[a-z0-9.-]{1,40}$ ]] || erreur "modèle invalide"
+    # Jeton de l'abonnement Claude (claude setup-token) : /etc/agent-vps/claude.env, root:codeur 640.
+    # shellcheck source=/dev/null
+    . /etc/agent-vps/claude.env
+    [[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]] || erreur "CLAUDE_CODE_OAUTH_TOKEN vide dans /etc/agent-vps/claude.env"
+    # Aucune clé API ne doit traîner : elle passerait AVANT l'abonnement et serait facturée.
+    unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL GITHUB_TOKEN GH_TOKEN
+    export CLAUDE_CODE_OAUTH_TOKEN HOME=/home/codeur USER=codeur LOGNAME=codeur LANG=C.UTF-8
+    export PATH=/home/codeur/.local/bin:/usr/local/bin:/usr/bin:/bin DISABLE_AUTOUPDATER=1
+    cd "$PROJETS/$projet"
+    args=(-p "$(cat "$consigne")"
+          --output-format json
+          --max-turns "$tours"
+          --permission-mode dontAsk          # tout ce qui n'est pas autorisé est refusé, sans question
+          --permission-prompts none
+          --strict-mcp-config                # ignore un éventuel .mcp.json du dépôt
+          --allowedTools "$OUTILS"
+          --disallowedTools "$OUTILS_INTERDITS")
+    [[ -n "$modele" ]] && args+=(--model "$modele")
+    exec claude "${args[@]}"
+    ;;
+
+  finaliser)
+    [[ $# -eq 2 ]] || erreur "usage : finaliser <projet> <fichier_message>"
+    projet=$1; message=$2
+    valider_projet "$projet"; valider_fichier "$message"
+    dossier="$PROJETS/$projet"
+    if [[ -n "$(g -C "$dossier" status --porcelain)" ]]; then
+      g -C "$dossier" add -A
+      g -C "$dossier" commit -q -F "$message"
+    fi
+    ;;
+
+  *)
+    erreur "commande inconnue : ${cmd:-(vide)}"
+    ;;
+esac

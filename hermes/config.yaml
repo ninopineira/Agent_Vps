@@ -1,0 +1,80 @@
+# Configuration ÉPINGLÉE d'Hermes (« managed scope ») : copiée par 05_hermes.sh dans /etc/hermes/config.yaml
+# (root, 644). Les clés présentes ici l'emportent sur ~hermes/.hermes/config.yaml : Hermes ne peut ni
+# changer de modèle ou de fournisseur, ni s'ajouter un serveur MCP, ni assouplir les approbations.
+# Vérifier après installation : sudo -u hermes -i hermes config check
+
+# --- Modèle : TOUJOURS via le proxy de budget local (plafond mensuel, repli sur Ollama) ---------------
+# Le proxy parle le protocole de l'API Claude ; Hermes ne connaît pas la vraie clé API.
+providers:
+  budget:
+    api: http://127.0.0.1:9200
+    key_env: AGENT_PROXY_TOKEN          # dans ~hermes/.hermes/.env
+    transport: anthropic_messages
+
+model:
+  provider: custom:budget
+  default: claude-haiku-5-5             # 0,10 $ / 0,50 $ par million de tokens (entrée / sortie)
+
+cron:
+  model: claude-haiku-5-5
+  allow_agent_scheduling: false         # Hermes ne crée pas de tâches planifiées de lui-même
+
+# --- Serveurs MCP : un par projet, 127.0.0.1, jeton, liste d'outils FERMÉE --------------------------
+mcp_servers:
+  code:                                 # projets de code : propositions de tâches pour Claude Code
+    url: http://127.0.0.1:9102/mcp
+    headers:
+      Authorization: "Bearer ${env:CODE_MCP_TOKEN}"
+    timeout: 60
+    connect_timeout: 10
+    trust: untrusted                    # les résumés de Claude Code peuvent contenir du texte venu d'Internet
+    resources: false
+    prompts: false
+    tools:
+      include:
+        - lister_projets
+        - proposer_tache
+        - etat_tache
+        - taches_recentes
+        - budget_api
+
+  # Projet trading (facultatif) : décommenter si le bot de trading tourne sur ce VPS
+  # (jeton TRADING_MCP_TOKEN = celui de /etc/trading/mcp.env, recopié par 05_hermes.sh).
+  # trading:
+  #   url: http://127.0.0.1:9101/mcp
+  #   headers:
+  #     Authorization: "Bearer ${env:TRADING_MCP_TOKEN}"
+  #   timeout: 60
+  #   connect_timeout: 10
+  #   trust: untrusted
+  #   resources: false
+  #   prompts: false
+  #   tools:
+  #     include: [statut, positions, journal, performance, repartition, pourquoi, candidats,
+  #               textes_recents, consignes, sante, lien_tableau_de_bord,
+  #               proposer_consigne, proposer_pause, proposer_reprise, proposer_stop]
+
+# --- Sécurité ---------------------------------------------------------------------------------------
+# Hermes n'a PAS de terminal : tout le travail de code passe par proposer_tache, confirmé sur Telegram.
+# Désactiver aussi les outils dans `hermes tools` (terminal, file, code_execution, browser) : voir
+# docs/INSTALLATION.md. Ceinture et bretelles : backend Docker (non installé → toute commande échoue)
+# et approbations manuelles avec refus explicites.
+agent:
+  disabled_toolsets:
+    - browser
+terminal:
+  backend: docker
+approvals:
+  mode: manual
+  timeout: 300
+  deny:
+    - "*sudo*"
+    - "*systemctl*"
+    - "*ssh*"
+    - "*curl*"
+    - "*wget*"
+    - "*claude *"
+    - "*/srv/*"
+    - "*/etc/*"
+    - "*/opt/*"
+    - "*/home/codeur*"

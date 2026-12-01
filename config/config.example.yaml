@@ -1,0 +1,64 @@
+# Configuration de l'agent du VPS. Installée en /etc/agent-vps/config.yaml (root, 644) par 04_application.sh.
+# AUCUN secret ici : les secrets sont dans /etc/agent-vps/*.env (600) et ~hermes/.hermes/.env (600).
+
+chemins:
+  base_agent: /srv/agent/agent.db              # tâches, projets, audit (utilisateur agent)
+  base_budget: /srv/agent-api/budget.db        # compteur de dépenses (utilisateur agent-api)
+  miroirs: /srv/agent/miroirs                  # dépôts git nus : seul lien entre GitHub et Claude Code
+  consignes: /srv/agent/consignes              # consignes transmises à Claude Code (lisibles par codeur)
+  projets_codeur: /home/codeur/projets         # copies de travail de Claude Code
+  lanceur_codeur: /usr/local/lib/agent-vps/agent-codeur   # seul programme qu'agent peut lancer en tant que codeur
+
+# --- Plafond de l'API Claude (conversation d'Hermes) -------------------------------------------------
+budget:
+  hote: 127.0.0.1
+  port: 9200
+  plafond_eur: 5.0                 # par mois calendaire (UTC) ; au-delà : modèle local
+  eur_par_usd: 0.95                # conversion prudente : surestime un peu la dépense en euros
+  seuils_alerte: [0.5, 0.8, 1.0]   # alertes Telegram (bot Contrôle) à 50 %, 80 %, 100 %
+  repli_sur_erreur: true           # crédit épuisé / surcharge / quota chez Anthropic → modèle local pour la requête
+  anthropic_url: https://api.anthropic.com
+  anthropic_version: "2023-06-01"
+  timeout_s: 300
+  local:
+    url: http://127.0.0.1:11434    # Ollama, point d'accès compatible Anthropic (/v1/messages)
+    modele: agent-local            # créé par 02_modele_local.sh (contexte élargi)
+  # Tarifs en dollars par million de tokens (vérifiés le 2026-12-01). Seuls ces modèles passent par l'API.
+  # Écriture en cache : 1,25 × l'entrée (5 min) ou 2 × (1 h) ; seuil_long : au-delà, tarifs *_long.
+  tarifs:
+    claude-haiku-5-5: {entree: 0.10, sortie: 0.50, cache_lecture: 0.01, seuil_long: 100000, entree_long: 0.50, sortie_long: 2.50}
+    claude-sonnet-5-5: {entree: 2.00, sortie: 10.00, cache_lecture: 0.10}
+
+# --- Serveur MCP « code » (outils d'Hermes) ------------------------------------------------------------
+mcp:
+  hote: 127.0.0.1
+  port: 9102
+  propositions_max_heure: 6
+  taille_max_sortie: 20000
+
+# --- Tâches de code (Claude Code sur l'abonnement) ----------------------------------------------------
+taches:
+  expiration_proposition_min: 30   # une proposition non confirmée expire
+  max_tours_defaut: 25
+  max_tours_max: 60
+  duree_max_min: 45                # au-delà, Claude Code est arrêté
+  executions_max_jour: 10          # protège le quota de l'abonnement
+  consigne_max_caracteres: 8000
+  branche_prefixe: hermes
+  intervalle_s: 5
+
+claude_code:
+  modele: ""                       # vide = modèle par défaut de Claude Code (ex. « sonnet » pour économiser le quota)
+
+github:
+  active: true                     # false : tout reste sur le VPS (miroirs locaux), aucune PR
+  proprietaire: ""                 # ton identifiant GitHub (ou une organisation)
+  type_proprietaire: user          # user | org
+  creer_depots: true               # autorise la création de dépôts PRIVÉS pour les nouveaux projets
+  api: https://api.github.com
+
+# --- Bot Telegram « Contrôle » (confirmations, résultats, budget) --------------------------------------
+controle:
+  intervalle_s: 10
+  intervalle_budget_s: 300
+  fuseau_affichage: Europe/Paris

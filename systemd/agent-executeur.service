@@ -1,0 +1,42 @@
+[Unit]
+Description=Agent VPS — exécuteur des tâches confirmées (Claude Code sous l'utilisateur codeur)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agent
+Group=agent
+UMask=0027
+WorkingDirectory=/opt/agent-vps
+EnvironmentFile=/etc/agent-vps/agent.env
+Environment=AGENT_CONFIG=/etc/agent-vps/config.yaml PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/agent-vps/.venv/bin/python -m agent_vps executeur
+Restart=always
+RestartSec=15
+# Claude Code + outils de build (npm, Python…) tournent dans ce service, sous codeur via sudo.
+MemoryMax=3G
+TasksMax=512
+# Arrêt propre : le SIGTERM est relayé à Claude Code par sudo.
+KillMode=mixed
+TimeoutStopSec=60
+# --- Durcissement ---
+# NoNewPrivileges est volontairement ABSENT : sudo (setuid) en a besoin pour passer à codeur, et la
+# règle sudoers ne permet que /usr/local/lib/agent-vps/agent-codeur.
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+# /run/sudo et /var/lib/sudo : horodatages de sudo (le « - » tolère leur absence)
+ReadWritePaths=/srv/agent /home/codeur -/run/sudo -/var/lib/sudo
+ReadOnlyPaths=/opt/agent-vps /etc/agent-vps
+# Claude Code (même hors de ses outils autorisés) ne voit ni le trading, ni Hermes, ni le proxy.
+InaccessiblePaths=-/srv/agent-api -/home/hermes -/srv/trading -/etc/trading -/opt/trading-agent -/var/lib/trader -/var/lib/tgbot -/var/lib/webui
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

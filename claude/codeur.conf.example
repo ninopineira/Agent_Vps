@@ -1,0 +1,24 @@
+# /etc/agent-vps/codeur.conf — lu par le lanceur agent-codeur (root:root 644). Aucun secret ici.
+# shellcheck shell=bash disable=SC2034
+
+MIROIRS=/srv/agent/miroirs
+PROJETS=/home/codeur/projets
+CONSIGNES=/srv/agent/consignes
+
+# Identité des commits de Claude Code (visible sur GitHub). Mets ton adresse « noreply » GitHub si tu veux.
+GIT_NOM="Claude Code (agent VPS)"
+GIT_EMAIL="agent-vps@localhost"
+
+# Outils que Claude Code peut utiliser SANS confirmation (--allowedTools). Tout le reste est refusé
+# (--permission-mode dontAsk). Lancer npm/python/pytest revient à exécuter du code : c'est voulu,
+# l'utilisateur codeur n'a accès ni à GitHub, ni au trading, ni aux secrets de l'agent.
+OUTILS="Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,\
+Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git add *),Bash(git commit *),\
+Bash(git branch *),Bash(git switch *),Bash(git checkout *),Bash(git mv *),Bash(git rm *),Bash(git restore *),\
+Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(wc *),Bash(mkdir *),Bash(cp *),Bash(mv *),Bash(touch *),\
+Bash(npm *),Bash(npx *),Bash(node *),Bash(pnpm *),Bash(python3 *),Bash(uv *),Bash(pytest *),Bash(ruff *),\
+Bash(make *),Bash(cargo *),Bash(go *)"
+
+# Toujours refusés, même si une règle plus large les autoriserait.
+OUTILS_INTERDITS="Bash(git push *),Bash(git remote *),Bash(git config *),Bash(sudo *),Bash(su *),\
+Bash(ssh *),Bash(scp *),Bash(curl *),Bash(wget *),Bash(systemctl *)"

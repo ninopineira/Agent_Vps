@@ -1,0 +1,32 @@
+[Unit]
+Description=Hermes — passerelle Telegram (assistant général du VPS, accès aux projets par MCP uniquement)
+After=network-online.target agent-budget.service agent-mcp.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hermes
+Group=hermes
+WorkingDirectory=/home/hermes
+Environment=HOME=/home/hermes
+# Chemin du binaire renseigné par 05_hermes.sh (installation officielle, par utilisateur)
+ExecStart=@HERMES_BIN@ gateway run
+Restart=always
+RestartSec=15
+MemoryMax=1G
+# --- Durcissement : aucun accès aux fichiers des projets, ni à leurs secrets, ni au code ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/home/hermes
+ReadOnlyPaths=/etc/hermes
+InaccessiblePaths=-/srv/agent -/srv/agent-api -/etc/agent-vps -/home/codeur -/opt/agent-vps -/srv/trading -/etc/trading -/opt/trading-agent -/var/lib/trader -/var/lib/tgbot -/var/lib/webui
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

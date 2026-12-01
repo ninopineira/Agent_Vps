@@ -1,0 +1,27 @@
+[Unit]
+Description=Projet <nom> — serveur MCP pour Hermes (127.0.0.1:<port>)
+After=network.target
+
+[Service]
+Type=simple
+# Utilisateur DU PROJET, jamais hermes
+User=<utilisateur_du_projet>
+Group=<utilisateur_du_projet>
+WorkingDirectory=/opt/<projet>
+# PROJET_MCP_TOKEN et PROJET_MCP_PORT, fichier en 600
+EnvironmentFile=/etc/<projet>/mcp.env
+ExecStart=/opt/<projet>/.venv/bin/python mcp_server_modele.py
+Restart=always
+RestartSec=10
+MemoryMax=512M
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Uniquement ce que le serveur doit lire ou écrire
+ReadOnlyPaths=/opt/<projet>
+
+[Install]
+WantedBy=multi-user.target

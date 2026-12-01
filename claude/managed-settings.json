@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push *)",
+      "Bash(git remote *)",
+      "Bash(git config *)",
+      "Bash(sudo *)",
+      "Bash(ssh *)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Read(//etc/**)",
+      "Read(//srv/**)",
+      "Read(//opt/**)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "env": {
+    "DISABLE_AUTOUPDATER": "1"
+  }
+}

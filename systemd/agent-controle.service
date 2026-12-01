@@ -1,0 +1,37 @@
+[Unit]
+Description=Agent VPS — bot Telegram « Contrôle » (confirmations, résultats, budget)
+After=network-online.target agent-budget.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agent
+Group=agent
+UMask=0027
+WorkingDirectory=/opt/agent-vps
+EnvironmentFile=/etc/agent-vps/agent.env
+Environment=AGENT_CONFIG=/etc/agent-vps/config.yaml PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/agent-vps/.venv/bin/python -m agent_vps controle
+Restart=always
+RestartSec=15
+MemoryMax=256M
+# --- Durcissement ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/srv/agent
+ReadOnlyPaths=/opt/agent-vps /etc/agent-vps/config.yaml
+InaccessiblePaths=-/srv/agent-api -/srv/trading -/etc/trading -/opt/trading-agent
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

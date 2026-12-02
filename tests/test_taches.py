@@ -226,3 +226,16 @@ def test_alertes_budget_une_seule_fois(service):
     service.budget.e = {**service.budget.e, "part": 1.0, "depense_eur": 5.0}
     (fin,) = service.alertes_budget()
     assert "modèle local" in fin
+
+
+def test_limites_d_affichage_telegram(settings, conn, horloge):
+    from agent_vps.controle.service import ServiceControle
+
+    svc = ServiceControle(settings, conn, 1, None, horloge)
+    t = {
+        "id": 1, "projet": "p", "titre": "t", "statut": "reussie", "erreur": None,
+        "branche": "b", "nb_commits": 1, "diffstat": "", "pr_url": None, "resume": "x" * 5000,
+    }  # fmt: skip
+    texte = svc.texte_resultat(t)
+    assert len(texte) <= 4096  # au-delà, Telegram refuse le message
+    assert texte.count("x") == settings.controle.limite_resume - 1  # coupé à la limite, avec « … »

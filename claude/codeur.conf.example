@@ -17,6 +17,7 @@ OUTILS="Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,Skill,\
 Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git add *),Bash(git commit *),\
 Bash(git branch *),Bash(git switch *),Bash(git checkout *),Bash(git mv *),Bash(git rm *),Bash(git restore *),\
 Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(wc *),Bash(mkdir *),Bash(cp *),Bash(mv *),Bash(touch *),\
+Bash(rm *),Bash(unzip *),\
 Bash(npm *),Bash(npx *),Bash(node *),Bash(pnpm *),Bash(python3 *),Bash(uv *),Bash(pytest *),Bash(ruff *),\
 Bash(make *),Bash(cargo *),Bash(go *)"
 

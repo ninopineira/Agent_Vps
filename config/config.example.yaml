@@ -76,3 +76,5 @@ controle:
   intervalle_s: 10
   intervalle_budget_s: 300
   fuseau_affichage: Europe/Paris
+  limite_consigne: 3000            # caractères affichés (message Telegram : 4 096 au plus)
+  limite_resume: 3500

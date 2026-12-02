@@ -71,6 +71,11 @@ def consigne_claude(
         "- Travaille par petits commits clairs (git add puis git commit).",
         "- Ne fais PAS de git push et ne modifie pas la configuration git : le système publie la branche "
         "et ouvre la pull request lui-même.",
+        "- Bash n'accepte qu'une liste fermée de commandes, et une commande chaînée (`&&`, `;`, `|`) est "
+        "refusée en entier si une seule de ses parties l'est. Tu es déjà à la racine du projet : lance "
+        "une commande simple par appel, sans `cd` ni `git -C`, avec des chemins relatifs. Si une commande "
+        "est refusée, relance-la seule ou passe par les outils Read/Write/Edit, au lieu de conclure que "
+        "Bash est bloqué. Pour un essai jetable, travaille dans /tmp (libre d'accès) plutôt que dans le dépôt.",
         "- S'il manque une information, fais l'hypothèse la plus raisonnable et signale-la dans ton résumé.",
         "- Lance les tests ou vérifications disponibles avant de finir.",
         "- Termine par un résumé en français (10 lignes au plus) : ce qui a été fait, les tests lancés et "
@@ -242,7 +247,8 @@ class Executeur:
             erreur = f"Claude Code : {sortie.get('subtype') or 'erreur'}"
         resume = str(sortie.get("result") or "")[:3000] or ("aucune modification" if n == 0 else "")
         if pub and not (auto and not self.miroirs.contient(nom, branche, pub.source)):
-            resume = f"{resume}\n\n{self._publier(nom, branche, pub, adresse, auto)}".strip()
+            # En tête : la ligne (et le lien) reste visible même si le résumé est tronqué.
+            resume = f"{self._publier(nom, branche, pub, adresse, auto)}\n\n{resume}".strip()
         depot.transition(
             self.conn,
             id_,

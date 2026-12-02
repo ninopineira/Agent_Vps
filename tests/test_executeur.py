@@ -185,6 +185,7 @@ def test_nouveau_projet_bout_en_bout(settings, conn, horloge, gh, ctx):
     assert gh.crees == ["lonio/site"]
     assert set(gh.branches("lonio/site")) == {"main", t["branche"]}
     assert gh.prs[0][1:3] == (t["branche"], "main")
+    assert "sans `cd` ni `git -C`" in lanceur.consigne  # pièges de la tâche n°7
     assert (
         "NOUVEAU projet vide" in lanceur.consigne
         and "Un README qui dit bonjour." in lanceur.consigne

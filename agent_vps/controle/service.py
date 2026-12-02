@@ -12,9 +12,6 @@ from ..config import Settings
 from ..db import Horloge, iso, parse, utcnow
 from ..taches import depot
 
-LIMITE_CONSIGNE = 1500  # caractères de la consigne affichés dans Telegram
-LIMITE_RESUME = 1500
-
 
 class ClientBudget(Protocol):
     def etat(self) -> dict[str, Any]: ...
@@ -108,7 +105,7 @@ class ServiceControle:
             f"Titre : {t['titre']}\n"
             f"Base : {t['branche_base'] or 'branche par défaut'}\n"
             f"Limites : {t['max_tours']} tours, {self.s.taches.duree_max_min} min\n\n"
-            f"Consigne :\n{tronquer(t['consigne'], LIMITE_CONSIGNE)}\n\n"
+            f"Consigne :\n{tronquer(t['consigne'], self.s.controle.limite_consigne)}\n\n"
             f"Expire dans {self.s.taches.expiration_proposition_min} min si tu ne réponds pas."
         )
 
@@ -129,7 +126,9 @@ class ServiceControle:
         if t["pr_url"]:
             lignes.append(f"Pull request : {t['pr_url']}")
         if t["resume"]:
-            lignes.append(f"\nRésumé de Claude Code :\n{tronquer(t['resume'], LIMITE_RESUME)}")
+            lignes.append(
+                f"\nRésumé de Claude Code :\n{tronquer(t['resume'], self.s.controle.limite_resume)}"
+            )
         return "\n".join(lignes)
 
     # ------------------------------------------------------------------ notifications

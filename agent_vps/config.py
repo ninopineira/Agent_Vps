@@ -89,6 +89,9 @@ class Controle(_Strict):
     intervalle_s: float = 10
     intervalle_budget_s: float = 300
     fuseau_affichage: str = "Europe/Paris"
+    # Caractères affichés dans Telegram (un message fait au plus 4 096 caractères, en-tête compris).
+    limite_consigne: int = Field(default=3000, ge=200, le=3500)
+    limite_resume: int = Field(default=3500, ge=200, le=3500)
 
 
 CHEMIN_RELATIF = r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"  # sans « .. »

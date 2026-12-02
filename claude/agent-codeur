@@ -73,6 +73,7 @@ case "$cmd" in
           --permission-mode dontAsk          # tout ce qui n'est pas autorisé est refusé, sans question
           --permission-prompts none
           --strict-mcp-config                # ignore un éventuel .mcp.json du dépôt
+          --add-dir /tmp                     # fichiers jetables ; /tmp privé du service (PrivateTmp)
           --allowedTools "$OUTILS"
           --disallowedTools "$OUTILS_INTERDITS")
     [[ -n "$modele" ]] && args+=(--model "$modele")

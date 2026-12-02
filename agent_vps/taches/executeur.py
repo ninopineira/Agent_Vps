@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any
 
-from ..config import Settings
+from ..config import Publication, Settings
 from ..db import Horloge, iso, utcnow
 from . import depot
 from .github import ServiceGitHub
@@ -54,7 +55,12 @@ def analyser_sortie(r: Resultat) -> dict[str, Any]:
 
 
 def consigne_claude(
-    t: dict[str, Any], branche: str, base: str, nouveau_projet: bool, publie: str | None = None
+    t: dict[str, Any],
+    branche: str,
+    base: str,
+    nouveau_projet: bool,
+    publie: str | None = None,
+    adresse: str = "",
 ) -> str:
     lignes = [
         f"# Tâche n°{t['id']} — {t['titre']}",
@@ -81,6 +87,11 @@ def consigne_claude(
             "la tâche : seuls les fichiers COMMITÉS dans ce dossier sont publiés (commite aussi les "
             "fichiers générés). Ne t'occupe pas du serveur web."
         )
+        if adresse:
+            lignes.append(
+                f"- Ce dossier sera servi à l'adresse {adresse} : utilise des liens relatifs "
+                "(pas de chemin commençant par `/`)."
+            )
     lignes += [
         "",
         "## Demande (transmise par Hermes, confirmée par l'utilisateur)",
@@ -179,9 +190,11 @@ class Executeur:
         dossier = Path(self.s.chemins.consignes)
         dossier.mkdir(parents=True, exist_ok=True)
         consigne = dossier / f"{id_}.md"
-        pub = self.s.publication.get(nom)
+        pub, adresse, auto = self._publication(nom)
         consigne.write_text(
-            consigne_claude(t, branche, base, not base_existait, pub.source if pub else None),
+            consigne_claude(
+                t, branche, base, not base_existait, pub.source if pub else None, adresse
+            ),
             encoding="utf-8",
         )
         depot.mettre_a_jour(self.conn, id_, branche=branche)
@@ -228,8 +241,8 @@ class Executeur:
         elif sortie.get("is_error"):
             erreur = f"Claude Code : {sortie.get('subtype') or 'erreur'}"
         resume = str(sortie.get("result") or "")[:3000] or ("aucune modification" if n == 0 else "")
-        if pub:
-            resume = f"{resume}\n\n{self._publier(nom, branche)}".strip()
+        if pub and not (auto and not self.miroirs.contient(nom, branche, pub.source)):
+            resume = f"{resume}\n\n{self._publier(nom, branche, pub, adresse, auto)}".strip()
         depot.transition(
             self.conn,
             id_,
@@ -246,21 +259,32 @@ class Executeur:
         )
         log.info("tâche terminée", extra={"donnees": {"id": id_, "commits": n, "pr": bool(pr_url)}})
 
-    def _publier(self, nom: str, branche: str) -> str:
-        """Met en ligne le dossier configuré pour ce projet. Un échec n'annule pas la tâche."""
-        pub = self.s.publication[nom]
+    def _publication(self, nom: str) -> tuple[Publication | None, str, bool]:
+        """(publication, adresse, automatique) du projet : réglage explicite, sinon publication_auto."""
+        if nom in self.s.publication:
+            return self.s.publication[nom], "", False
+        a = self.s.publication_auto
+        if a is None:
+            return None, "", False
+        adresse = f"{a.url.rstrip('/')}/{nom}/" if a.url else ""
+        return Publication(source=a.source, cible=a.racine / nom), adresse, True
+
+    def _publier(self, nom: str, branche: str, pub: Publication, adresse: str, auto: bool) -> str:
+        """Met en ligne le dossier du projet. Un échec n'annule pas la tâche."""
         try:
+            if auto and not pub.cible.is_dir():
+                pub.cible.mkdir()  # publication_auto : premier envoi du projet
+                os.chmod(pub.cible, 0o755)
             n = installer(self.miroirs.archive(nom, branche, pub.source), pub.source, pub.cible)
         except (ErreurGit, ErreurPublication, OSError) as e:
             log.warning("mise en ligne impossible", extra={"donnees": {"projet": nom}})
             return f"⚠️ Mise en ligne impossible : {e}"[:500]
         log.info("mise en ligne", extra={"donnees": {"projet": nom, "fichiers": n}})
-        return f"🌐 Mis en ligne : {n} fichier(s) de {pub.source} (branche {branche})."
+        lien = f" : {adresse}" if adresse else ""
+        return f"🌐 Mis en ligne ({n} fichier(s) de {pub.source}, branche {branche}){lien}"
 
 
 def main() -> int:
-    import os
-
     from .. import db
     from ..config import charger
     from ..journal import configurer

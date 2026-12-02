@@ -64,6 +64,12 @@ publication: {}
 #  edt-page:
 #    source: web/edt
 #    cible: /var/www/edt
+# Tout projet dont la branche contient `source` (public/ par défaut) est publié dans racine/<projet>,
+# servi à <url>/<projet>/. Créer la racine une fois : sudo install -d -o agent -g agent -m 755 /var/www/sites
+publication_auto: null
+#  racine: /var/www/sites
+#  source: public
+#  url: https://57-129-198-59.sslip.io
 
 # --- Bot Telegram « Contrôle » (confirmations, résultats, budget) --------------------------------------
 controle:

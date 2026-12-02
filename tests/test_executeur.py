@@ -352,7 +352,7 @@ def test_mise_en_ligne_automatique(tmp_path, conn, horloge, gh, ctx):
     ex.tour()
     t = depot.tache(conn, id_)
     assert t["statut"] == "reussie", t["erreur"]
-    assert "Mis en ligne : 1 fichier(s)" in t["resume"]
+    assert "Mis en ligne (1 fichier(s) de web/edt" in t["resume"]
     assert sorted(p.name for p in cible.iterdir()) == ["index.html"]  # ancien fichier retiré
     assert (cible / "index.html").read_text(encoding="utf-8") == "<h1>EDT</h1>"
     assert "`web/edt` est mis en ligne automatiquement" in lanceur.consigne
@@ -371,3 +371,29 @@ def test_mise_en_ligne_impossible_ne_fait_pas_echouer(tmp_path, conn, horloge, g
     t = depot.tache(conn, id_)
     assert t["statut"] == "reussie" and t["pr_url"]
     assert "Mise en ligne impossible : dossier cible absent" in t["resume"]
+
+
+def test_publication_auto_de_tout_projet(tmp_path, conn, horloge, gh, ctx):
+    from conftest import settings_de_test
+
+    racine = tmp_path / "sites"
+    racine.mkdir()
+    auto = {"racine": str(racine), "url": "https://exemple.sslip.io"}
+    s = settings_de_test(tmp_path, publication_auto=auto)
+    # Projet avec public/ : publié dans racine/<projet>, lien annoncé
+    a = confirmer(ctx, conn, projet="blog", titre="Blog", consigne="Une page web.", nouveau=True)
+    lanceur = FauxLanceur(s, {"public/index.html": "<p>blog</p>", "src/app.py": "x"})
+    ex, _ = construire(s, conn, horloge, gh, lanceur)
+    ex.tour()
+    ta = depot.tache(conn, a)
+    assert "https://exemple.sslip.io/blog/" in ta["resume"]
+    assert (racine / "blog" / "index.html").read_text(encoding="utf-8") == "<p>blog</p>"
+    assert "https://exemple.sslip.io/blog/" in lanceur.consigne
+    # Projet sans public/ : rien n'est publié, aucun message
+    b = confirmer(
+        ctx, conn, projet="outil", titre="Outil", consigne="Un petit script.", nouveau=True
+    )
+    lanceur.fichiers = {"outil.py": "print(1)\n"}
+    ex.tour()
+    assert "ligne" not in depot.tache(conn, b)["resume"]
+    assert not (racine / "outil").exists()

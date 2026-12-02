@@ -40,7 +40,28 @@ Pour récupérer le code sur ton PC : `git clone https://github.com/<toi>/<proje
 
 Par défaut, rien n'est mis en ligne. Pour un site statique, tu peux activer **GitHub Pages** (ou Netlify, Cloudflare Pages) sur le dépôt : chaque fusion dans `main` publie alors le site.
 
-**Mise en ligne automatique sur le VPS** (pages statiques) : à la fin de chaque tâche du projet, les fichiers commités dans `source` sur la branche de la tâche remplacent le contenu de `cible`, **sans relecture**. Le résumé du bot Contrôle indique « 🌐 Mis en ligne » ou « ⚠️ Mise en ligne impossible ». Pour l'activer, sur le VPS :
+**Mise en ligne automatique sur le VPS** (pages statiques) : à la fin de chaque tâche, les fichiers commités dans le dossier publié, sur la branche de la tâche, remplacent ceux en ligne, **sans relecture**. Le résumé du bot Contrôle indique « 🌐 Mis en ligne » (avec le lien) ou « ⚠️ Mise en ligne impossible ».
+
+*Pour tous les projets, réglage unique* (`publication_auto`) : tout projet dont la branche contient `public/` est servi à `https://<site>/<projet>/`, sans rien faire de plus. Sur le VPS, une seule fois :
+
+1. `sudo install -d -o agent -g agent -m 755 /var/www/sites` ;
+2. dans `/etc/agent-vps/config.yaml`, remplace `publication_auto: null` par :
+   ```yaml
+   publication_auto:
+     racine: /var/www/sites
+     source: public
+     url: https://57-129-198-59.sslip.io
+   ```
+   puis `sudo systemctl restart agent-executeur` ;
+3. dans le Caddyfile, remplace le dernier bloc `handle { respond "Introuvable" 404 }` par le bloc ci-dessous, puis `sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy`. Les blocs plus précis (`/trading`, `/edt`) restent prioritaires, et une adresse inconnue répond toujours 404.
+   ```caddy
+   handle {
+       root * /var/www/sites
+       file_server
+   }
+   ```
+
+*Pour un projet particulier* (autre dossier ou autre adresse, comme `edt-page` → `/edt/`), utilise la section `publication`, qui l'emporte sur `publication_auto`. Sur le VPS :
 
 1. `sudo install -d -o agent -g agent -m 755 /var/www/<nom>` (ou `sudo chown agent:agent` sur un dossier existant) ;
 2. dans `/etc/agent-vps/config.yaml`, remplace `publication: {}` par :

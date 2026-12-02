@@ -91,11 +91,22 @@ class Controle(_Strict):
     fuseau_affichage: str = "Europe/Paris"
 
 
+CHEMIN_RELATIF = r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$"  # sans « .. »
+
+
 class Publication(_Strict):
     """Mise en ligne automatique d'un dossier du dépôt après chaque tâche (fichiers statiques)."""
 
-    source: str = Field(pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
+    source: str = Field(pattern=CHEMIN_RELATIF)
     cible: Path  # dossier servi par le serveur web, propriété d'agent, droits 755
+
+
+class PublicationAuto(_Strict):
+    """Mise en ligne de tout projet dont la branche contient `source`, dans `racine/<projet>`."""
+
+    racine: Path  # propriété d'agent, servie par le serveur web sous /<projet>/
+    source: str = Field(default="public", pattern=CHEMIN_RELATIF)
+    url: str = ""  # adresse du site, pour annoncer le lien (ex. https://exemple.sslip.io)
 
 
 class Settings(_Strict):
@@ -106,7 +117,8 @@ class Settings(_Strict):
     claude_code: ClaudeCode
     github: GitHub
     controle: Controle
-    publication: dict[str, Publication] = {}  # clé : nom du projet
+    publication: dict[str, Publication] = {}  # clé : nom du projet ; l'emporte sur publication_auto
+    publication_auto: PublicationAuto | None = None
 
 
 def depuis_dict(data: dict[str, Any]) -> Settings:

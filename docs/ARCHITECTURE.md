@@ -39,7 +39,7 @@ Hermes ── proposer_tache ──▶ proposee ──(30 min sans réponse)─�
 5. **Finalisation** (`codeur`) : il commite ce qui reste.
 6. **Lecture** (`agent`) : `git fetch` depuis la copie de travail vers le miroir. C'est une lecture seule, qui n'exécute aucun hook du dépôt de `codeur`.
 7. **Publication** (`agent`) : push de la branche (et de `main` pour un projet neuf), puis ouverture de la PR par l'API GitHub.
-8. **Mise en ligne** (`agent`, seulement pour un projet de la section `publication`) : `git archive` du dossier `source` de la branche, lu dans le miroir. Les fichiers ordinaires commités remplacent le contenu de `cible`, en 644. Les liens symboliques sont ignorés. Un échec n'annule pas la tâche : il est signalé dans le résumé.
+8. **Mise en ligne** (`agent`, pour un projet de la section `publication`, ou pour tout projet dont la branche contient le dossier de `publication_auto`, publié dans `racine/<projet>`) : `git archive` du dossier `source` de la branche, lu dans le miroir. Les fichiers ordinaires commités remplacent le contenu de `cible`, en 644. Les liens symboliques sont ignorés. Un échec n'annule pas la tâche : il est signalé dans le résumé.
 9. **Résultat** : statut, branche, PR, diffstat, résumé de Claude Code. Le bot Contrôle te l'envoie.
 
 ## Le budget

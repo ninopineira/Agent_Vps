@@ -52,7 +52,7 @@ def settings_de_test(tmp_path: Path, **surcharges) -> Settings:
     }
     data["github"]["proprietaire"] = "lonio"
     for cle, valeur in surcharges.items():
-        data[cle] = {**data[cle], **valeur}
+        data[cle] = {**(data.get(cle) or {}), **valeur}
     return depuis_dict(data)
 
 

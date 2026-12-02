@@ -119,6 +119,16 @@ class Miroirs:
             auth=True,
         )
 
+    def contient(self, projet: str, branche: str, chemin: str) -> bool:
+        """Vrai si `chemin` existe (commité) sur la branche du miroir."""
+        try:
+            self._git(
+                "-C", str(self.chemin(projet)), "cat-file", "-e", f"refs/heads/{branche}:{chemin}"
+            )
+        except ErreurGit:
+            return False
+        return True
+
     def archive(self, projet: str, branche: str, chemin: str) -> bytes:
         """Archive tar d'un dossier d'une branche du miroir (contenu commité uniquement)."""
         if not branche_valide(branche):

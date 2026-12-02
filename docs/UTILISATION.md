@@ -50,7 +50,7 @@ Par défaut, rien n'est mis en ligne. Pour un site statique, tu peux activer **G
    publication_auto:
      racine: /var/www/sites
      source: public
-     url: https://57-129-198-59.sslip.io
+     url: https://<nom>.duckdns.org   # adresse publique du site
    ```
    puis `sudo systemctl restart agent-executeur` ;
 3. dans le Caddyfile, remplace le dernier bloc `handle { respond "Introuvable" 404 }` par le bloc ci-dessous, puis `sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy`. Les blocs plus précis (`/trading`, `/edt`) restent prioritaires, et une adresse inconnue répond toujours 404.

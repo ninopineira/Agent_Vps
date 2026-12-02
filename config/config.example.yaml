@@ -69,7 +69,7 @@ publication: {}
 publication_auto: null
 #  racine: /var/www/sites
 #  source: public
-#  url: https://57-129-198-59.sslip.io
+#  url: https://<nom>.duckdns.org
 
 # --- Bot Telegram « Contrôle » (confirmations, résultats, budget) --------------------------------------
 controle:

@@ -57,6 +57,14 @@ github:
   creer_depots: true               # autorise la création de dépôts PRIVÉS pour les nouveaux projets
   api: https://api.github.com
 
+# --- Mise en ligne automatique -------------------------------------------------------------------------
+# Après chaque tâche du projet, les fichiers COMMITÉS de `source` (branche de la tâche) remplacent le
+# contenu de `cible`, sans relecture. Créer la cible une fois : sudo install -d -o agent -g agent -m 755 <cible>
+publication: {}
+#  edt-page:
+#    source: web/edt
+#    cible: /var/www/edt
+
 # --- Bot Telegram « Contrôle » (confirmations, résultats, budget) --------------------------------------
 controle:
   intervalle_s: 10

@@ -13,14 +13,14 @@ Tu parles à **Hermes** sur Telegram (« fais-moi un site pour le club », « aj
                  exécuteur (agent) ──sudo──▶ Claude Code (codeur, abonnement) sur une branche hermes/…
                       │ push + pull request (jeton GitHub, jamais vu par Claude Code)
                       ▼
-                 GitHub privé ──▶ tu relis, fusionnes, publies (toujours toi)
+                 GitHub privé ──▶ tu relis, fusionnes (+ mise en ligne auto si configurée)
 ```
 
 ## Ce qu'il faut savoir en 30 secondes
 
 - **Coût API** : seule la conversation d'Hermes passe par l'API (Haiku 5.5, ≈ 0,10 $ / 0,50 $ par million de tokens). Elle est plafonnée à **5 € par mois**. Au-delà, un modèle local (Ollama) prend le relais. Le travail de code utilise **ton abonnement** Claude, sans surcoût.
 - **Rien ne se lance sans toi** : Hermes ne fait que proposer. Seul ton clic dans le bot Contrôle lance une tâche.
-- **Rien ne se publie sans toi** : Claude Code travaille sur une branche, et tu fusionnes la PR. La mise en ligne d'un site reste ton geste.
+- **Fusion par toi** : Claude Code travaille sur une branche, et tu fusionnes la PR. Exception : un projet listé dans `publication` (config.yaml) est mis en ligne automatiquement depuis la branche, à la fin de chaque tâche, sans relecture.
 - **Isolation** : Hermes n'a pas de terminal. Claude Code n'a ni le jeton GitHub, ni accès au bot de trading. Chaque rôle a son utilisateur Linux.
 
 ## Organisation

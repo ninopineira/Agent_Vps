@@ -27,7 +27,9 @@ ProtectSystem=strict
 PrivateTmp=yes
 PrivateDevices=yes
 # /run/sudo et /var/lib/sudo : horodatages de sudo (le « - » tolère leur absence)
-ReadWritePaths=/srv/agent /home/codeur -/run/sudo -/var/lib/sudo
+# /var/www : mise en ligne automatique (section publication de config.yaml), seulement dans les
+# dossiers dont agent est propriétaire.
+ReadWritePaths=/srv/agent /home/codeur -/run/sudo -/var/lib/sudo -/var/www
 ReadOnlyPaths=/opt/agent-vps /etc/agent-vps
 # Claude Code (même hors de ses outils autorisés) ne voit ni le trading, ni Hermes, ni le proxy.
 InaccessiblePaths=-/srv/agent-api -/home/hermes -/srv/trading -/etc/trading -/opt/trading-agent -/var/lib/trader -/var/lib/tgbot -/var/lib/webui

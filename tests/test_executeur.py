@@ -115,6 +115,7 @@ class FauxLanceur:
                 return Resultat(-15, "", "", "annulation")
         d = self.dossier(projet)
         for nom, contenu in self.fichiers.items():
+            (d / nom).parent.mkdir(parents=True, exist_ok=True)
             (d / nom).write_text(contenu, encoding="utf-8")
         if self.fichiers:
             git("add", "-A", cwd=d)
@@ -334,3 +335,39 @@ def test_analyser_sortie():
     )
     r = analyser_sortie(Resultat(1, "", "Login expired"))
     assert r["is_error"] is True and "Login expired" in r["result"]
+
+
+def test_mise_en_ligne_automatique(tmp_path, conn, horloge, gh, ctx):
+    from conftest import settings_de_test
+
+    cible = tmp_path / "www" / "edt"
+    cible.mkdir(parents=True)
+    (cible / "ancien.html").write_text("périmé", encoding="utf-8")
+    s = settings_de_test(tmp_path, publication={"edt": {"source": "web/edt", "cible": str(cible)}})
+    id_ = confirmer(
+        ctx, conn, projet="edt", titre="Page", consigne="Générer la page.", nouveau=True
+    )
+    lanceur = FauxLanceur(s, {"web/edt/index.html": "<h1>EDT</h1>", "web/autre.txt": "privé"})
+    ex, _ = construire(s, conn, horloge, gh, lanceur)
+    ex.tour()
+    t = depot.tache(conn, id_)
+    assert t["statut"] == "reussie", t["erreur"]
+    assert "Mis en ligne : 1 fichier(s)" in t["resume"]
+    assert sorted(p.name for p in cible.iterdir()) == ["index.html"]  # ancien fichier retiré
+    assert (cible / "index.html").read_text(encoding="utf-8") == "<h1>EDT</h1>"
+    assert "`web/edt` est mis en ligne automatiquement" in lanceur.consigne
+
+
+def test_mise_en_ligne_impossible_ne_fait_pas_echouer(tmp_path, conn, horloge, gh, ctx):
+    from conftest import settings_de_test
+
+    pub = {"edt": {"source": "web/edt", "cible": str(tmp_path / "absente")}}
+    s = settings_de_test(tmp_path, publication=pub)
+    id_ = confirmer(
+        ctx, conn, projet="edt", titre="Page", consigne="Générer la page.", nouveau=True
+    )
+    ex, _ = construire(s, conn, horloge, gh, FauxLanceur(s, {"web/edt/index.html": "x"}))
+    ex.tour()
+    t = depot.tache(conn, id_)
+    assert t["statut"] == "reussie" and t["pr_url"]
+    assert "Mise en ligne impossible : dossier cible absent" in t["resume"]

@@ -91,6 +91,13 @@ class Controle(_Strict):
     fuseau_affichage: str = "Europe/Paris"
 
 
+class Publication(_Strict):
+    """Mise en ligne automatique d'un dossier du dépôt après chaque tâche (fichiers statiques)."""
+
+    source: str = Field(pattern=r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
+    cible: Path  # dossier servi par le serveur web, propriété d'agent, droits 755
+
+
 class Settings(_Strict):
     chemins: Chemins
     budget: Budget
@@ -99,6 +106,7 @@ class Settings(_Strict):
     claude_code: ClaudeCode
     github: GitHub
     controle: Controle
+    publication: dict[str, Publication] = {}  # clé : nom du projet
 
 
 def depuis_dict(data: dict[str, Any]) -> Settings:

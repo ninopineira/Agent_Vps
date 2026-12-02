@@ -9,8 +9,7 @@ Agent généraliste du VPS : Hermes (conversation Telegram, API plafonnée) prop
 3. **Le budget API est plafonné par le proxy** (`budget.plafond_eur` par mois, UTC). Hermes ne connaît jamais la vraie clé API, et seuls les modèles listés dans `budget.tarifs` passent par l'API.
 4. **Claude Code n'a aucun secret d'un autre rôle.** Il tourne sous `codeur`, avec son seul jeton d'abonnement. Le jeton GitHub reste chez `agent`, qui échange le code par des miroirs nus et ne lance jamais git *dans* la copie de travail de `codeur`. `agent` ne peut lancer que `/usr/local/lib/agent-vps/agent-codeur` en tant que `codeur`.
 5. **Jamais de `--bare`, `--dangerously-skip-permissions` ni de `Bash` non restreint** pour Claude Code. Il tourne en `--permission-mode dontAsk`, avec la liste d'outils de `/etc/agent-vps/codeur.conf`. Aucune clé API dans son environnement : elle serait facturée avant l'abonnement.
-6. **Rien n'est fusionné ni mis en ligne automatiquement.** Les PR attendent l'utilisateur.
-7. **Aucun secret dans le dépôt** : seulement des `*.example` avec des valeurs vides (un test le vérifie).
+6. **Aucun secret dans le dépôt** : seulement des `*.example` avec des valeurs vides (un test le vérifie).
 
 ## Conventions
 

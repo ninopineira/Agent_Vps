@@ -119,6 +119,20 @@ class Miroirs:
             auth=True,
         )
 
+    def archive(self, projet: str, branche: str, chemin: str) -> bytes:
+        """Archive tar d'un dossier d'une branche du miroir (contenu commité uniquement)."""
+        if not branche_valide(branche):
+            raise ErreurGit(f"branche refusée : {branche}")
+        r = subprocess.run(
+            ["git", "-C", str(self.chemin(projet)), "archive", "--format=tar",
+             f"refs/heads/{branche}", "--", chemin],
+            capture_output=True, timeout=300, check=False,
+        )  # fmt: skip
+        if r.returncode != 0:
+            erreur = r.stderr.decode("utf-8", "replace").strip()[-500:]
+            raise ErreurGit(f"git archive : {erreur}")
+        return r.stdout
+
     def nb_commits(self, projet: str, base: str | None, branche: str) -> int:
         plage = f"{base}..{branche}" if base else branche
         return int(

@@ -19,9 +19,10 @@ from ..config import Settings
 from ..db import Horloge, iso, utcnow
 from . import depot
 from .github import ServiceGitHub
-from .gitops import Miroirs
+from .gitops import ErreurGit, Miroirs
 from .lanceur import Lanceur, Resultat
 from .modeles import slug
+from .publication import ErreurPublication, installer
 
 log = logging.getLogger(__name__)
 EN_COURS = ("en_cours", "annulation_demandee")
@@ -52,7 +53,9 @@ def analyser_sortie(r: Resultat) -> dict[str, Any]:
     }
 
 
-def consigne_claude(t: dict[str, Any], branche: str, base: str, nouveau_projet: bool) -> str:
+def consigne_claude(
+    t: dict[str, Any], branche: str, base: str, nouveau_projet: bool, publie: str | None = None
+) -> str:
     lignes = [
         f"# Tâche n°{t['id']} — {t['titre']}",
         "",
@@ -71,6 +74,12 @@ def consigne_claude(t: dict[str, Any], branche: str, base: str, nouveau_projet: 
         lignes.append(
             "- C'est un NOUVEAU projet vide : crée la structure de base, un README.md et un CLAUDE.md "
             "qui décrit le projet et ses commandes de test."
+        )
+    if publie:
+        lignes.append(
+            f"- Le dossier `{publie}` est mis en ligne automatiquement depuis ta branche à la fin de "
+            "la tâche : seuls les fichiers COMMITÉS dans ce dossier sont publiés (commite aussi les "
+            "fichiers générés). Ne t'occupe pas du serveur web."
         )
     lignes += [
         "",
@@ -170,7 +179,11 @@ class Executeur:
         dossier = Path(self.s.chemins.consignes)
         dossier.mkdir(parents=True, exist_ok=True)
         consigne = dossier / f"{id_}.md"
-        consigne.write_text(consigne_claude(t, branche, base, not base_existait), encoding="utf-8")
+        pub = self.s.publication.get(nom)
+        consigne.write_text(
+            consigne_claude(t, branche, base, not base_existait, pub.source if pub else None),
+            encoding="utf-8",
+        )
         depot.mettre_a_jour(self.conn, id_, branche=branche)
         self._verifier(id_)
 
@@ -215,6 +228,8 @@ class Executeur:
         elif sortie.get("is_error"):
             erreur = f"Claude Code : {sortie.get('subtype') or 'erreur'}"
         resume = str(sortie.get("result") or "")[:3000] or ("aucune modification" if n == 0 else "")
+        if pub:
+            resume = f"{resume}\n\n{self._publier(nom, branche)}".strip()
         depot.transition(
             self.conn,
             id_,
@@ -230,6 +245,17 @@ class Executeur:
             erreur=erreur,
         )
         log.info("tâche terminée", extra={"donnees": {"id": id_, "commits": n, "pr": bool(pr_url)}})
+
+    def _publier(self, nom: str, branche: str) -> str:
+        """Met en ligne le dossier configuré pour ce projet. Un échec n'annule pas la tâche."""
+        pub = self.s.publication[nom]
+        try:
+            n = installer(self.miroirs.archive(nom, branche, pub.source), pub.source, pub.cible)
+        except (ErreurGit, ErreurPublication, OSError) as e:
+            log.warning("mise en ligne impossible", extra={"donnees": {"projet": nom}})
+            return f"⚠️ Mise en ligne impossible : {e}"[:500]
+        log.info("mise en ligne", extra={"donnees": {"projet": nom, "fichiers": n}})
+        return f"🌐 Mis en ligne : {n} fichier(s) de {pub.source} (branche {branche})."
 
 
 def main() -> int:

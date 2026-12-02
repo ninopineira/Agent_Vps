@@ -38,7 +38,21 @@ Pour récupérer le code sur ton PC : `git clone https://github.com/<toi>/<proje
 
 ## Mettre en ligne
 
-Ce n'est **jamais automatique**. Pour un site statique, le plus simple est d'activer **GitHub Pages** (ou Netlify, Cloudflare Pages) sur le dépôt : chaque fusion dans `main` publie alors le site. C'est toi qui décides quand fusionner.
+Par défaut, rien n'est mis en ligne. Pour un site statique, tu peux activer **GitHub Pages** (ou Netlify, Cloudflare Pages) sur le dépôt : chaque fusion dans `main` publie alors le site.
+
+**Mise en ligne automatique sur le VPS** (pages statiques) : à la fin de chaque tâche du projet, les fichiers commités dans `source` sur la branche de la tâche remplacent le contenu de `cible`, **sans relecture**. Le résumé du bot Contrôle indique « 🌐 Mis en ligne » ou « ⚠️ Mise en ligne impossible ». Pour l'activer, sur le VPS :
+
+1. `sudo install -d -o agent -g agent -m 755 /var/www/<nom>` (ou `sudo chown agent:agent` sur un dossier existant) ;
+2. dans `/etc/agent-vps/config.yaml`, remplace `publication: {}` par :
+   ```yaml
+   publication:
+     <projet>:
+       source: web/<nom>        # dossier du dépôt
+       cible: /var/www/<nom>
+   ```
+3. sers `cible` avec Caddy (`handle_path /<nom>/* { root * /var/www/<nom>  file_server }`), puis `sudo systemctl restart agent-executeur`.
+
+La page publiée partage l'origine du reste du site (`/trading` compris) : son JavaScript n'est relu par personne.
 
 ## Ce qui consomme quoi
 

@@ -17,7 +17,7 @@ cat <<EOF
   1. sauvegarder agent.db et budget.db dans $SAUVEGARDES ;
   2. remplacer le code de $APP_DIR par $SOURCE et resynchroniser Python ;
   3. réinstaller le lanceur codeur, les réglages verrouillés de Claude Code et les unités systemd ;
-  4. réinstaller la configuration épinglée d'Hermes (si Hermes est installé) ;
+  4. réinstaller la configuration épinglée d'Hermes et la transcription des vocaux (si Hermes est installé) ;
   5. redémarrer les services actifs.
   Une tâche Claude Code en cours sera interrompue (marquée en échec) : vérifie avec /taches avant.
 EOF
@@ -58,6 +58,7 @@ if [[ -f /etc/hermes/config.yaml ]] && id hermes >/dev/null 2>&1; then
   install -o hermes -g hermes -m 644 "$APP_DIR/hermes/SOUL.md" /home/hermes/.hermes/SOUL.md
   cp -r "$APP_DIR/hermes/projets/." /home/hermes/.hermes/projets/
   chown -R hermes:hermes /home/hermes/.hermes/projets
+  installer_voix_hermes
   HERMES_BIN="$(sudo -u hermes -i bash -lc 'command -v hermes')"
   sed "s|@HERMES_BIN@|$HERMES_BIN|" "$APP_DIR/systemd/hermes-gateway.service" > /etc/systemd/system/hermes-gateway.service
   chmod 644 /etc/systemd/system/hermes-gateway.service

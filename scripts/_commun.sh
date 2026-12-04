@@ -83,3 +83,19 @@ definir_si_vide() {
 }
 
 jeton() { openssl rand -hex 32; }
+
+# Transcription locale des vocaux d'Hermes (section stt de hermes/config.yaml). Idempotent.
+installer_voix_hermes() {
+  # ffmpeg : conversion des vocaux Telegram avant transcription ; l'installateur d'Hermes ne le pose pas.
+  if command -v ffmpeg >/dev/null 2>&1; then
+    echo "ffmpeg : déjà présent."
+  else
+    apt-get install -y ffmpeg
+  fi
+  # faster-whisper : extra « voice » d'Hermes, installé par son propre gestionnaire (pas pip).
+  if sudo -u hermes -i hermes pm install --extra voice; then
+    echo "Extra voice d'Hermes : installé."
+  else
+    attention "Échec de « hermes pm install --extra voice » : lance « sudo -u hermes -i hermes pm doctor »."
+  fi
+}

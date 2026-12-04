@@ -14,8 +14,7 @@ GIT_EMAIL="agent-vps@localhost"
 # l'utilisateur codeur n'a accès ni à GitHub, ni au trading, ni aux secrets de l'agent.
 # Skill : skills de /home/codeur/.claude/skills (06_skills.sh), des plugins et du dépôt (.claude/skills/).
 OUTILS="Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,Skill,\
-Bash(git status *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git add *),Bash(git commit *),\
-Bash(git branch *),Bash(git switch *),Bash(git checkout *),Bash(git mv *),Bash(git rm *),Bash(git restore *),\
+Bash(git *),\
 Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(wc *),Bash(mkdir *),Bash(cp *),Bash(mv *),Bash(touch *),\
 Bash(rm *),Bash(unzip *),\
 Bash(npm *),Bash(npx *),Bash(node *),Bash(pnpm *),Bash(python3 *),Bash(uv *),Bash(pytest *),Bash(ruff *),\

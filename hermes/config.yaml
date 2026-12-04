@@ -15,6 +15,16 @@ model:
   provider: custom:budget
   default: claude-haiku-5-5             # 0,10 $ / 0,50 $ par million de tokens (entrée / sortie)
 
+# --- Messages vocaux Telegram : transcription LOCALE (faster-whisper, sur le VPS, sans clé) -----------
+# Épinglée : Hermes ne peut pas basculer vers un fournisseur en ligne (Groq, OpenAI…) qui enverrait
+# l'audio hors du VPS. Dépendances (ffmpeg, extra « voice ») installées par installer_voix_hermes.
+stt:
+  enabled: true
+  provider: local
+  language: fr                          # défaut « en » : les vocaux en français seraient mal transcrits
+  local:
+    model: base                         # ~150 Mo, téléchargé au premier vocal depuis huggingface.co
+
 cron:
   model: claude-haiku-5-5
   allow_agent_scheduling: false         # Hermes ne crée pas de tâches planifiées de lui-même

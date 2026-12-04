@@ -13,7 +13,8 @@ Environment=HOME=/home/hermes
 ExecStart=@HERMES_BIN@ gateway run
 Restart=always
 RestartSec=15
-MemoryMax=1G
+# 1,5 Go : le modèle de transcription locale (faster-whisper « base ») s'ajoute à la passerelle
+MemoryMax=1536M
 # --- Durcissement : aucun accès aux fichiers des projets, ni à leurs secrets, ni au code ---
 NoNewPrivileges=yes
 ProtectSystem=strict

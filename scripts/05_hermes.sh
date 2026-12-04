@@ -17,7 +17,8 @@ CONF_H="$HOME_H/.hermes"
 titre "Ce script va :"
 cat <<'EOF'
   1. créer l'utilisateur hermes : sans sudo, sans aucun groupe de projet ;
-  2. installer Hermes avec le script officiel, SOUS l'utilisateur hermes ;
+  2. installer Hermes avec le script officiel, SOUS l'utilisateur hermes, puis ffmpeg et l'extra
+     « voice » (transcription locale des vocaux) ;
   3. épingler la configuration dans /etc/hermes/config.yaml (root : Hermes ne peut pas la modifier),
      copier SOUL.md et les fiches PROJET.md, créer ~hermes/.hermes/.env (600) avec les jetons internes ;
   4. installer et activer hermes-gateway.service (passerelle Telegram, durcie).
@@ -49,6 +50,7 @@ fi
 HERMES_BIN="$(sudo -u hermes -i bash -lc 'command -v hermes')"
 [[ -x "$HERMES_BIN" ]] || erreur "binaire hermes introuvable après installation."
 echo "Binaire : $HERMES_BIN"
+installer_voix_hermes
 
 titre "3. Configuration"
 install -d -o root -g root -m 755 /etc/hermes

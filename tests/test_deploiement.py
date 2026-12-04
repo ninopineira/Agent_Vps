@@ -144,6 +144,8 @@ def test_configuration_hermes():
     )
     assert cfg["terminal"]["backend"] == "docker" and cfg["approvals"]["mode"] == "manual"
     assert cfg["cron"]["allow_agent_scheduling"] is False
+    # Vocaux transcrits sur le VPS : l'audio ne part chez aucun fournisseur en ligne
+    assert cfg["stt"]["enabled"] is True and cfg["stt"]["provider"] == "local"
     assert "ANTHROPIC_API_KEY" not in lire("hermes/env.example")
 
 

@@ -10,7 +10,9 @@ set -euo pipefail
 # Le CLI importe des modules placés à la racine du dépôt (infer_onnx…) : on les met dans le chemin
 # Python sans changer de dossier, pour que les chemins relatifs de l'appelant restent valables.
 export PYTHONPATH="$VOIX_DIR${PYTHONPATH:+:$PYTHONPATH}"
-exec "$VOIX_DIR/.venv/bin/python" -m moss_tts_nano.cli generate \
+# Commande déclarée par le dépôt (moss_tts_nano.cli:main) : « python -m moss_tts_nano.cli » ne lance
+# rien, le module n'appelle pas main() lui-même.
+exec "$VOIX_DIR/.venv/bin/moss-tts-nano" generate \
   --backend onnx --device cpu \
   --onnx-model-dir "$VOIX_DIR/models" \
   --cpu-threads "$VOIX_CPU_THREADS" \

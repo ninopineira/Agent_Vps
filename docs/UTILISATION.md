@@ -121,31 +121,35 @@ Puis, sur le VPS, après la mise à jour : `sudo bash /tmp/agent-vps-maj/scripts
 - **Non copiable** : `typescript-lsp`, qui n'a pas de fichiers propres (il est décrit par sa marketplace) et demanderait en plus l'outil `LSP` et le serveur de langage.
 - **Skills propres à un projet** : mets-les dans le dépôt, sous `.claude/skills/<nom>/SKILL.md`. Claude Code les charge à chaque tâche, sans rien installer sur le VPS.
 
-## Vidéos : essai des voix
+## Vidéos : voix locale
 
-Étape 1 du projet vidéo (`docs/DECISIONS.md`, D22). Après la mise à jour, sur le VPS :
+Projet vidéo, étape 1 (`docs/DECISIONS.md`, D22 et D23). Après la mise à jour, sur le VPS :
 
 ```bash
-sudo bash /tmp/agent-vps-maj/scripts/07_voicestudio.sh
+sudo bash /tmp/agent-vps-maj/scripts/07_voix.sh
 ```
 
-Le premier démarrage télécharge plusieurs Go de modèles : compte jusqu'à 30 minutes. Ensuite, depuis le PC, ouvre un tunnel et laisse la fenêtre ouverte :
+Le script supprime VoiceStudio et Docker s'ils sont présents (il demande confirmation pour chacun). Il installe ensuite MOSS-TTS-Nano en ONNX dans `/opt/moss-tts-nano`, avec le lanceur `voix-nano`. Il finit par un essai : la durée et la mémoire s'affichent, et le son est écrit dans `/tmp/voix-essai.wav`. Cet essai utilise une voix intégrée au modèle, pour test seulement.
+
+Pour écouter l'essai, rapatrie-le sur le PC :
 
 ```powershell
-ssh -N -L 3900:127.0.0.1:3900 <toi>@<IP>
+scp <toi>@<IP>:/tmp/voix-essai.wav .
 ```
 
-Puis va sur http://localhost:3900. La clé demandée par l'interface s'affiche sur le VPS avec `sudo grep OMNIVOICE_API_KEY /etc/agent-vps/voicestudio.env`.
+Pour essayer un texte plus long avec une voix de référence (un extrait de 5 à 15 s, en WAV) :
 
-1. Dans le catalogue de modèles, installe **VoxCPM2** et **CosyVoice 3**. Leurs poids sont sous Apache-2.0, donc autorisés pour des vidéos monétisées.
-2. **N'utilise pas OmniVoice**, le moteur par défaut : ses poids sont sous licence CC-BY-NC, interdits en usage commercial.
-3. Avec chaque moteur, génère le même texte d'environ 150 mots (une minute), en français puis en anglais. Pour chaque essai, note :
-   - le temps de génération ;
-   - la mémoire au plus haut, avec `sudo docker stats --no-stream voicestudio` pendant la génération ;
-   - ton avis sur la voix.
-4. N'utilise qu'une voix créée de toutes pièces dans l'appli, ou ta propre voix. Ne clone jamais la voix d'une autre personne.
+```bash
+voix-nano --text-file texte.txt --prompt-speech voix_fr.wav --output sortie.wav
+```
 
-Le conteneur redémarre seul avec le VPS. Pour l'arrêter : `sudo docker stop voicestudio`. Pour le relancer : `sudo docker start voicestudio`.
+**La voix de la série** se crée sur le PC, une seule fois. Installe l'appli de bureau VoiceStudio, puis :
+
+1. Dans le catalogue de modèles, installe **VoxCPM2**.
+2. Crée une voix par description, par exemple « homme, voix grave, conteur, légèrement chuchoté ».
+3. Exporte un extrait de 10 à 15 s en français, et un autre en anglais.
+
+N'utilise ni OmniVoice (licence CC-BY-NC), ni la voix d'une vraie personne sans son accord.
 
 ## Journaux utiles
 

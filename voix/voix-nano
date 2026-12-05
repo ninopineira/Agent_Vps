@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# voix-nano — synthèse vocale locale (MOSS-TTS-Nano, ONNX, processeur). Installé en
+# /usr/local/bin/voix-nano (root:root 755) par 07_voix.sh. Les autres options passent telles quelles.
+#   voix-nano --text-file texte.txt --prompt-speech voix_fr.wav --output sortie.wav
+# Toujours donner --output : le dossier du modèle (/opt) est en lecture seule.
+set -euo pipefail
+# shellcheck source=/dev/null
+. /etc/agent-vps/voix.conf
+: "${VOIX_DIR:?}" "${VOIX_CPU_THREADS:?}"
+# Le CLI importe des modules placés à la racine du dépôt (infer_onnx…) : on les met dans le chemin
+# Python sans changer de dossier, pour que les chemins relatifs de l'appelant restent valables.
+export PYTHONPATH="$VOIX_DIR${PYTHONPATH:+:$PYTHONPATH}"
+exec "$VOIX_DIR/.venv/bin/python" -m moss_tts_nano.cli generate \
+  --backend onnx --device cpu \
+  --onnx-model-dir "$VOIX_DIR/models" \
+  --cpu-threads "$VOIX_CPU_THREADS" \
+  "$@"

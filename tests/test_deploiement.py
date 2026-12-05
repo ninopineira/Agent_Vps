@@ -15,7 +15,11 @@ import yaml
 from agent_vps.taches.mcp_serveur import OUTILS
 
 RACINE = Path(__file__).resolve().parents[1]
-SCRIPTS = [*sorted((RACINE / "scripts").glob("*.sh")), RACINE / "claude" / "agent-codeur"]
+SCRIPTS = [
+    *sorted((RACINE / "scripts").glob("*.sh")),
+    RACINE / "claude" / "agent-codeur",
+    RACINE / "voix" / "voix-nano",
+]
 UNITES = {p.stem: p.read_text(encoding="utf-8") for p in (RACINE / "systemd").glob("*.service")}
 
 
@@ -156,7 +160,6 @@ def test_configuration_hermes():
         "config/agent.env.example",
         "hermes/env.example",
         "claude/claude.env.example",
-        "config/voicestudio.env.example",
     ],
 )
 def test_exemples_de_secrets_vides(fichier):

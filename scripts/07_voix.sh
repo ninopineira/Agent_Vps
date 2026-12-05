@@ -84,6 +84,9 @@ for depot, motifs in (
     snapshot_download(repo_id=depot, local_dir=f"{racine}/{depot.split('/')[1]}", allow_patterns=motifs)
     print(f"{depot} : présent.")
 EOF
+# Le moteur crée toujours <dépôt>/generated_audio au démarrage (mkdir exist_ok), même avec --output,
+# qui reçoit seul le fichier : on le crée d'avance, sinon l'appel échoue dans ce dossier en lecture seule.
+install -d -o root -g root -m 755 "$VOIX_DIR/generated_audio"
 chown -R root:root "$VOIX_DIR"
 chmod -R a+rX,go-w "$VOIX_DIR"
 install -o root -g root -m 755 "$SOURCE/voix/voix-nano" /usr/local/bin/voix-nano

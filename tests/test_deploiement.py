@@ -156,6 +156,7 @@ def test_configuration_hermes():
         "config/agent.env.example",
         "hermes/env.example",
         "claude/claude.env.example",
+        "config/voicestudio.env.example",
     ],
 )
 def test_exemples_de_secrets_vides(fichier):

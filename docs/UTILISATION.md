@@ -121,6 +121,32 @@ Puis, sur le VPS, après la mise à jour : `sudo bash /tmp/agent-vps-maj/scripts
 - **Non copiable** : `typescript-lsp`, qui n'a pas de fichiers propres (il est décrit par sa marketplace) et demanderait en plus l'outil `LSP` et le serveur de langage.
 - **Skills propres à un projet** : mets-les dans le dépôt, sous `.claude/skills/<nom>/SKILL.md`. Claude Code les charge à chaque tâche, sans rien installer sur le VPS.
 
+## Vidéos : essai des voix
+
+Étape 1 du projet vidéo (`docs/DECISIONS.md`, D22). Après la mise à jour, sur le VPS :
+
+```bash
+sudo bash /tmp/agent-vps-maj/scripts/07_voicestudio.sh
+```
+
+Le premier démarrage télécharge plusieurs Go de modèles : compte jusqu'à 30 minutes. Ensuite, depuis le PC, ouvre un tunnel et laisse la fenêtre ouverte :
+
+```powershell
+ssh -N -L 3900:127.0.0.1:3900 <toi>@<IP>
+```
+
+Puis va sur http://localhost:3900. La clé demandée par l'interface s'affiche sur le VPS avec `sudo grep OMNIVOICE_API_KEY /etc/agent-vps/voicestudio.env`.
+
+1. Dans le catalogue de modèles, installe **VoxCPM2** et **CosyVoice 3**. Leurs poids sont sous Apache-2.0, donc autorisés pour des vidéos monétisées.
+2. **N'utilise pas OmniVoice**, le moteur par défaut : ses poids sont sous licence CC-BY-NC, interdits en usage commercial.
+3. Avec chaque moteur, génère le même texte d'environ 150 mots (une minute), en français puis en anglais. Pour chaque essai, note :
+   - le temps de génération ;
+   - la mémoire au plus haut, avec `sudo docker stats --no-stream voicestudio` pendant la génération ;
+   - ton avis sur la voix.
+4. N'utilise qu'une voix créée de toutes pièces dans l'appli, ou ta propre voix. Ne clone jamais la voix d'une autre personne.
+
+Le conteneur redémarre seul avec le VPS. Pour l'arrêter : `sudo docker stop voicestudio`. Pour le relancer : `sudo docker start voicestudio`.
+
 ## Journaux utiles
 
 ```bash

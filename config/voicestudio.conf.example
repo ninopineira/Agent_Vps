@@ -1,0 +1,13 @@
+# /etc/agent-vps/voicestudio.conf — réglages de VoiceStudio (root:root 644), lus par 07_voicestudio.sh.
+# Aucun secret ici : la clé d'accès est dans /etc/agent-vps/voicestudio.env (600).
+# shellcheck shell=bash disable=SC2034
+
+# Image épinglée (docs/install/docker.md : même image pour processeur et carte graphique).
+VOICESTUDIO_IMAGE="ghcr.io/debpalash/voicestudio:0.5.6"
+# Port sur 127.0.0.1 uniquement : jamais exposé à Internet (accès à l'interface par tunnel SSH).
+VOICESTUDIO_PORT=3900
+# Plafonds du conteneur : le VPS n'a pas de swap, un dépassement tuerait un autre service.
+VOICESTUDIO_MEMOIRE="4g"
+VOICESTUDIO_CPUS=4
+# Attente maximale du démarrage (secondes) : le premier lancement télécharge plusieurs Go de modèles.
+VOICESTUDIO_ATTENTE=1800

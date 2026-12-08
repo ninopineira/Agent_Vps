@@ -134,7 +134,14 @@ def entendre(wav: Path, texte: str, langue: str) -> list[tuple[str, float, float
         from faster_whisper import WhisperModel
 
         _modele = WhisperModel(WHISPER, device="cpu", compute_type="int8", cpu_threads=FILS)
-    segments, _ = _modele.transcribe(str(wav), language=langue, word_timestamps=True,
+    # Décodage par ffmpeg (16 kHz mono) : le décodeur de faster-whisper passe par PyAV, dont les
+    # versions récentes refusent l'argument metadata_errors qu'il lui donne.
+    import numpy as np
+
+    brut = subprocess.run(["ffmpeg", "-v", "error", "-i", str(wav), "-ac", "1", "-ar", "16000",
+                           "-f", "f32le", "-"], check=True, capture_output=True).stdout
+    audio = np.frombuffer(brut, dtype=np.float32)
+    segments, _ = _modele.transcribe(audio, language=langue, word_timestamps=True,
                                      initial_prompt=texte, beam_size=5, vad_filter=False)
     return [(w.word.strip(), w.start, w.end) for s in segments for w in (s.words or [])]
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -92,6 +93,8 @@ def construire(token: str, service: ServiceControle) -> Application:
                         link_preview_options=SANS_APERCU,
                     )
                     service.notifie(n, m.message_id)
+                    if n.video:
+                        await envoyer_video(ctx, n.tache_id, Path(n.video))
             except TelegramError as e:
                 log.warning(
                     "envoi Telegram impossible",
@@ -99,6 +102,26 @@ def construire(token: str, service: ServiceControle) -> Application:
                 )
                 if n.editer:  # message trop ancien ou supprimé : on n'insiste pas
                     service.notifie(n, None)
+
+    async def envoyer_video(ctx: ContextTypes.DEFAULT_TYPE, tache: int, chemin: Path) -> None:
+        """Une seule tentative : envoyée, la copie est supprimée ; sinon elle reste sur le VPS."""
+        try:
+            with chemin.open("rb") as f:
+                await ctx.bot.send_video(
+                    service.chat_id,
+                    f,
+                    caption=f"🎬 Vidéo de la tâche n°{tache}",
+                    supports_streaming=True,
+                    read_timeout=600,
+                    write_timeout=600,
+                )
+            chemin.unlink(missing_ok=True)
+        except (TelegramError, OSError) as e:
+            log.warning("vidéo non envoyée", extra={"donnees": {"tache": tache, "erreur": str(e)}})
+            await ctx.bot.send_message(
+                service.chat_id,
+                f"⚠️ Vidéo de la tâche n°{tache} non envoyée ({e}). Elle reste sur le VPS : {chemin}",
+            )
 
     async def tic_budget(ctx: ContextTypes.DEFAULT_TYPE) -> None:
         for texte in service.alertes_budget():

@@ -1,0 +1,326 @@
+{
+ "title": "Le grille-pain fugueur",
+ "voice": "conteur-grave",
+ "rate": "+10%",
+ "say": [
+  [
+   "Wi-Fi",
+   "wifi"
+  ]
+ ],
+ "captions": {
+  "size": 120,
+  "y": 0.6
+ },
+ "characters": {
+  "papi": {
+   "kind": "human",
+   "skin": "#efc4a0",
+   "shirt": "#2e9e6b",
+   "pants": "#3b3b45",
+   "shorts": true,
+   "hair": "short",
+   "hair_color": "#e9e9e9",
+   "extras": [
+    "glasses",
+    "beard"
+   ],
+   "beard_color": "#e9e9e9"
+  },
+  "tonton": {
+   "kind": "human",
+   "skin": "#e8b48e",
+   "shirt": "#f39c12",
+   "pants": "#2f5fa8",
+   "hair": "cap",
+   "hat_color": "#c0392b"
+  },
+  "grillepain": {
+   "kind": "object",
+   "shape": "box",
+   "size": [
+    0.6,
+    0.35,
+    0.45
+   ],
+   "color": "#cfd5dc",
+   "legs": "stubs",
+   "arms": true,
+   "arm_color": "#efc4a0",
+   "stripe": "#e74c3c",
+   "label": "TOAST"
+  }
+ },
+ "shots": [
+  {
+   "text": "Si tu vois papi promener un grille-pain en laisse sur l'autoroute,",
+   "set": "road",
+   "fx": [
+    "flash"
+   ],
+   "cast": [
+    {
+     "id": "papi",
+     "at": [
+      -0.6,
+      0
+     ],
+     "actions": [
+      {
+       "do": "walk",
+       "dest": [
+        0.4,
+        -0.2
+       ]
+      }
+     ]
+    },
+    {
+     "id": "grillepain",
+     "at": [
+      0.3,
+      -0.5
+     ],
+     "actions": [
+      {
+       "do": "walk",
+       "dest": [
+        1.3,
+        -0.7
+       ]
+      }
+     ]
+    }
+   ],
+   "camera": {
+    "shot": "wide",
+    "target": "papi",
+    "angle": 20,
+    "move": "pan"
+   }
+  },
+  {
+   "text": "surtout, demande-lui son code Wi-Fi.",
+   "set": "road",
+   "cast": [
+    {
+     "id": "tonton",
+     "at": [
+      0,
+      0
+     ],
+     "speaking": true,
+     "actions": [
+      "talk"
+     ]
+    }
+   ],
+   "camera": {
+    "shot": "close",
+    "target": "tonton",
+    "move": "push"
+   }
+  },
+  {
+   "text": "S'il refuse, donne une baguette au grille-pain.",
+   "set": "street",
+   "cast": [
+    {
+     "id": "grillepain",
+     "at": [
+      0.35,
+      0
+     ],
+     "face": -20,
+     "actions": [
+      {
+       "do": "refuse",
+       "from": 0.5
+      }
+     ]
+    },
+    {
+     "id": "tonton",
+     "at": [
+      -0.45,
+      0.05
+     ],
+     "face": 70,
+     "actions": [
+      {
+       "do": "give",
+       "side": "r"
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "type": "baguette",
+     "hold": "tonton.r",
+     "scale": 0.6,
+     "rot3": [
+      0,
+      0,
+      90
+     ]
+    }
+   ],
+   "camera": {
+    "shot": "wide",
+    "target": "grillepain",
+    "angle": 20
+   }
+  },
+  {
+   "text": "Le grille-pain va porter plainte pour harcèlement.",
+   "set": "office",
+   "cast": [
+    {
+     "id": "grillepain",
+     "at": [
+      0,
+      0.3
+     ],
+     "z": 0.79,
+     "actions": [
+      {
+       "do": "angry",
+       "from": 0.2
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "type": "paper",
+     "text": "PLAINTE",
+     "at": [
+      0.2,
+      0.0
+     ],
+     "z": 1.0,
+     "rot": -10,
+     "scale": 1.4,
+     "appear": 0.45
+    }
+   ],
+   "camera": {
+    "shot": "close",
+    "target": "grillepain",
+    "move": "punch"
+   }
+  },
+  {
+   "text": "À ce moment-là, cache-toi dans un pot de yaourt géant.",
+   "set": "street",
+   "cast": [
+    {
+     "id": "tonton",
+     "at": [
+      -1.2,
+      -0.2
+     ],
+     "actions": [
+      {
+       "do": "walk",
+       "dest": [
+        0,
+        0.3
+       ],
+       "to": 0.55
+      },
+      {
+       "do": "sink",
+       "from": 0.6,
+       "to": 0.85
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "type": "cup",
+     "text": "YAOURT",
+     "at": [
+      0,
+      0.3
+     ],
+     "scale": 14,
+     "id": "pot"
+    }
+   ],
+   "camera": {
+    "shot": "medium",
+    "target": "pot",
+    "move": "push"
+   }
+  },
+  {
+   "text": "Normalement, papi recevra une amende par Bluetooth.",
+   "set": "living_room",
+   "fx": [
+    "fade_out"
+   ],
+   "cast": [
+    {
+     "id": "papi",
+     "at": [
+      0,
+      0.95
+     ],
+     "pose": "sit",
+     "seat": "none",
+     "actions": [
+      {
+       "do": "phone",
+       "side": "l"
+      },
+      {
+       "do": "shock",
+       "from": 0.65
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "type": "phone",
+     "hold": "papi.l",
+     "text": "09:12",
+     "rot3": [
+      -20,
+      0,
+      0
+     ]
+    },
+    {
+     "type": "icon",
+     "text": "B",
+     "at": [
+      -0.32,
+      0.6
+     ],
+     "z": 1.55,
+     "appear": 0.4,
+     "scale": 0.7
+    },
+    {
+     "type": "handcuffs",
+     "at": [
+      0.0,
+      0.45
+     ],
+     "z": 1.0,
+     "appear": 0.7,
+     "scale": 1.6
+    }
+   ],
+   "camera": {
+    "shot": "medium",
+    "target": "papi",
+    "move": "push"
+   }
+  }
+ ]
+}

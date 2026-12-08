@@ -38,6 +38,8 @@ class Lanceur(Protocol):
 
     def finaliser(self, projet: str, message: Path) -> None: ...
 
+    def rendre(self, tache: int, arreter: Callable[[], bool], delai_s: float) -> Resultat: ...
+
 
 class ErreurLanceur(RuntimeError):
     pass
@@ -74,6 +76,13 @@ class LanceurSudo:
     ) -> Resultat:
         """Lance Claude Code ; surveille l'annulation et la durée maximale (SIGTERM relayé par sudo)."""
         args = ["executer", projet, str(consigne), str(max_tours)] + ([modele] if modele else [])
+        return self._surveiller(args, arreter, delai_s)
+
+    def rendre(self, tache: int, arreter: Callable[[], bool], delai_s: float) -> Resultat:
+        """Rendu final de la vidéo préparée par Claude Code (sans Claude), surveillé de la même façon."""
+        return self._surveiller(["rendre", str(tache)], arreter, delai_s)
+
+    def _surveiller(self, args: list[str], arreter: Callable[[], bool], delai_s: float) -> Resultat:
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             proc = subprocess.Popen(self._commande(*args), stdout=out, stderr=err)
             debut, interruption = time.monotonic(), None

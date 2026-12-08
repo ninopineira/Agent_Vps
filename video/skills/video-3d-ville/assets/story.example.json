@@ -1,0 +1,108 @@
+{
+ "title": "Bonne nuit, la mer",
+ "voice": "conteur-grave",
+ "rate": "+5%",
+ "characters": {
+  "lea": {"kind": "bloc", "skin": "#f3d2b3", "shirt": "#d32f2f", "pants": "#b71c1c", "hair": "long",
+          "hair_color": "#e3c27a", "extras": ["beret"], "hat_color": "#c62828"},
+  "noe": {"kind": "bloc", "skin": "#c68c5c", "shirt": "#26a69a", "pants": "#1f3f8f", "hair": "curly",
+          "hair_color": "#3b2416"},
+  "marius": {"kind": "bloc", "skin": "#e8b98f", "shirt": "#1f3f6b", "pants": "#5d4037", "hair": "cap",
+             "hat_color": "#26324a", "extras": ["beard"], "beard_color": "#eeeeee"}
+ },
+ "shots": [
+  {
+   "text": "Sur l'île de Pointe-Grise, tout le monde connaît le vieux Marius, le gardien du phare.",
+   "set": "port", "fx": ["flash"],
+   "crowd": {"n": 12, "area": [-5, -3, 5, 3], "do": "idle", "seed": 2},
+   "cast": [{"id": "marius", "at": [0, -5], "face": 0}],
+   "camera": {"shot": "wide", "target": "marius", "move": "push", "height": 3, "zoom": 0.35}
+  },
+  {
+   "text": "Chaque soir, il allume la lumière. Et chaque soir, il dit bonne nuit à la mer.",
+   "set": "port", "sky": "sunset",
+   "cast": [{"id": "marius", "at": [3.5, 5], "face": 150, "actions": [{"do": "wave", "from": 0.4}]}],
+   "camera": {"shot": "medium", "target": "marius", "move": "orbit", "angle": 35}
+  },
+  {
+   "text": "Les enfants du village pensaient qu'il était un peu fou.",
+   "set": "village",
+   "cast": [{"id": "lea", "at": [-0.6, 0], "face": 25, "speaking": true, "actions": ["whisper"]},
+            {"id": "noe", "at": [0.6, 0], "face": -25, "actions": [{"do": "laugh", "from": 0.4}]}],
+   "camera": {"shot": "wide", "target": "lea", "move": "push", "zoom": 1.2}
+  },
+  {
+   "text": "Jusqu'à la nuit de la grande tempête, où le phare s'est éteint.",
+   "set": "port_nuit", "sky": "storm", "rain": true, "lightning": [0.35, 0.8],
+   "cast": [],
+   "props": [{"type": "box", "id": "repere", "at": [13, 30], "size": [0.1, 0.1, 0.1]}],
+   "camera": {"shot": "wide", "target": "repere", "move": "pull", "height": 4, "zoom": 0.12}
+  },
+  {
+   "text": "Léa s'est réveillée à deux heures quarante-sept. Plus aucune lumière sur la mer.",
+   "set": "chambre", "sky": "night", "clock": "02:47",
+   "cast": [{"id": "lea", "at": [0, 0.9], "z": 0.08, "pose": "sit", "seat": "none", "actions": [{"do": "shock", "from": 0.3}]}],
+   "camera": {"shot": "medium", "target": "lea", "move": "punch", "angle": 20}
+  },
+  {
+   "text": "Elle a couru jusqu'au port, sous la pluie, avec son parapluie beaucoup trop petit.",
+   "set": "port", "sky": "storm", "rain": true,
+   "cast": [{"id": "lea", "at": [-2, -3], "actions": [{"do": "run", "dest": [1, 2]}]}],
+   "props": [{"type": "umbrella", "hold": "lea.r", "scale": 0.6}],
+   "camera": {"shot": "wide", "target": "lea", "move": "pan", "angle": -30, "zoom": 1.1}
+  },
+  {
+   "text": "Et là, dans l'eau noire, un œil vert s'est ouvert.",
+   "set": "port", "sky": "storm", "fx": ["flash"],
+   "props": [{"type": "oeil_geant", "id": "oeil", "at": [0, 8], "z": 1.5, "appear": 0.3}],
+   "camera": {"shot": "close", "target": "oeil", "move": "punch"}
+  },
+  {
+   "text": "Un serpent de mer. Aussi long que toute la rue du village.",
+   "set": "port_nuit", "sky": "storm", "rain": true, "lightning": [0.5],
+   "cast": [{"id": "lea", "at": [0, 1], "face": 180, "actions": ["scared"]}],
+   "props": [{"type": "monstre_marin", "id": "serpent", "at": [-1, 14], "z": -0.3}],
+   "camera": {"shot": "wide", "target": "lea", "move": "rise", "angle": 180, "height": 0.5, "zoom": 0.4}
+  },
+  {
+   "text": "Elle aurait dû s'enfuir. Lui aurait dû l'avaler.",
+   "set": "port_nuit", "sky": "storm",
+   "cast": [{"id": "lea", "at": [0, 1], "face": 180, "actions": ["tremble"]}],
+   "props": [{"type": "oeil_geant", "id": "oeil", "at": [0, 8], "z": 1.5}],
+   "split": [{"shot": "close", "target": "lea", "move": "push"},
+             {"shot": "close", "target": "oeil", "move": "push"}]
+  },
+  {
+   "text": "Mais elle s'est souvenue de Marius, qui disait bonne nuit à la mer, tous les soirs.",
+   "set": "port", "fx": ["bw"],
+   "cast": [{"id": "marius", "at": [3.5, 5], "face": 150, "actions": ["wave"]}],
+   "camera": {"shot": "medium", "target": "marius", "move": "push", "angle": 35}
+  },
+  {
+   "text": "Alors elle a crié, aussi fort qu'elle pouvait : bonne nuit, la mer !",
+   "set": "port_nuit", "sky": "storm", "rain": true,
+   "cast": [{"id": "lea", "at": [0, 1], "face": 180, "actions": ["shout"]}],
+   "camera": {"shot": "medium", "target": "lea", "move": "push", "angle": 30}
+  },
+  {
+   "text": "Le serpent a posé sa tête contre le phare. Et la lumière s'est rallumée.",
+   "set": "port_nuit", "fx": ["flash"],
+   "props": [{"type": "monstre_marin", "id": "serpent", "at": [8, 31], "z": -0.3, "rot": -40}],
+   "camera": {"shot": "wide", "target": "serpent", "move": "rise", "height": 1, "zoom": 2.2}
+  },
+  {
+   "text": "Le lendemain, Léa a voulu le raconter à Marius.",
+   "set": "village",
+   "crowd": {"n": 14, "area": [-5, 2, 5, 12], "do": "idle", "seed": 8},
+   "cast": [{"id": "lea", "at": [0, 0], "actions": [{"do": "walk", "dest": [0, -1]}]}],
+   "camera": {"shot": "wide", "target": "lea", "move": "pull", "zoom": 1.1}
+  },
+  {
+   "text": "Personne n'a osé lui dire que Marius était parti depuis dix ans.",
+   "set": "port", "sky": "sunset", "fx": ["fade_out"],
+   "cast": [{"id": "marius", "at": [3.5, 5], "face": 200, "override": {"ghost": true},
+             "actions": ["smile", {"do": "wave", "from": 0.3}, {"do": "vanish", "from": 0.8}]}],
+   "camera": {"shot": "medium", "target": "marius", "move": "pull", "angle": 20}
+  }
+ ]
+}

@@ -31,6 +31,7 @@ class Notification:
     texte: str
     boutons: list[list[tuple[str, str]]] = field(default_factory=list)
     editer: int | None = None  # identifiant du message à modifier au lieu d'en envoyer un nouveau
+    video: str | None = None  # fichier MP4 à envoyer après le message (projets vidéo)
 
 
 AIDE = (
@@ -167,7 +168,7 @@ class ServiceControle:
                     )
                 )
             elif st in ("reussie", "echouee", "annulee"):
-                res.append(Notification(id_, st, self.texte_resultat(t)))
+                res.append(Notification(id_, st, self.texte_resultat(t), video=t.get("video")))
             else:  # annulation_demandee : déjà annoncé par la réponse à /annuler
                 depot.marquer_notifie(self.conn, id_, st, None)
         return res

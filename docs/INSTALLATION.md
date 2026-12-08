@@ -127,6 +127,10 @@ sudo bash /tmp/agent-vps-maj/scripts/06_skills.sh
 
 Le script autorise aussi l'outil `Skill` dans `codeur.conf` si ce n'est pas déjà fait (installations antérieures). Détails : `docs/UTILISATION.md`, section « Skills et plugins ».
 
+### 3g. Vidéos 3D (facultatif)
+
+Après `07_voix.sh` : `sudo bash /tmp/agent-vps-maj/scripts/08_video.sh`, puis la section `video` de `config.yaml`. Pas à pas : `docs/UTILISATION.md`, section « Vidéos 3D à la demande ».
+
 ## Étape 4 — Vérifier
 
 ```bash

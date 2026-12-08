@@ -11,3 +11,7 @@ __pycache__/
 *.env
 !*.env.example
 config/config.yaml
+
+# Banque de voix (extraits de référence) : envoyée par deploiement.ps1 -Voix, jamais commitée
+voix/banque/*
+!voix/banque/LISEZMOI.md

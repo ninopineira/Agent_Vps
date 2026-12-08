@@ -2,7 +2,8 @@
 
 Étapes : projet (création éventuelle du dépôt privé) → miroir à jour → préparation de la branche
 (codeur) → Claude Code (codeur, abonnement) → commit des restes (codeur) → lecture de la branche
-dans le miroir → push + pull request (agent, jeton GitHub) → résultat en base → bot Contrôle.
+dans le miroir → push + pull request (agent, jeton GitHub) → [projet vidéo : rendu final (codeur,
+sans Claude) et copie de la vidéo] → résultat en base → bot Contrôle.
 Claude Code ne pousse jamais lui-même et n'a aucun accès au jeton GitHub.
 """
 
@@ -11,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import sqlite3
 import time
 from pathlib import Path
@@ -61,6 +63,7 @@ def consigne_claude(
     nouveau_projet: bool,
     publie: str | None = None,
     adresse: str = "",
+    video: Path | None = None,
 ) -> str:
     lignes = [
         f"# Tâche n°{t['id']} — {t['titre']}",
@@ -97,6 +100,20 @@ def consigne_claude(
                 f"- Ce dossier sera servi à l'adresse {adresse} : utilise des liens relatifs "
                 "(pas de chemin commençant par `/`)."
             )
+    if video:
+        lignes += [
+            "- C'est un projet VIDÉO. Utilise la skill demandée (video-3d-ville ou video-3d-absurde ; à "
+            "défaut, celle qui convient au thème) et suis sa section « Sur le VPS ».",
+            f"- Dossier de travail de la vidéo : `{video}` (crée-le avec mkdir -p). story.json, voix et "
+            "images de contrôle y vont, jamais dans le dépôt.",
+            "- Ne lance NI le rendu final NI l'aperçu (--preview) : le système fait le rendu complet "
+            "après toi (plusieurs heures), puis envoie la vidéo sur Telegram.",
+            f"- Quand les images de contrôle sont bonnes, écris `{video}/rendu.json` : "
+            '{"skill": "<nom de la skill>", "titre": "<titre de la vidéo>"}. Sans ce fichier, '
+            "aucune vidéo n'est rendue.",
+            f"- Dans le dépôt, commite seulement l'histoire : copie story.json en "
+            f"`episodes/{t['id']}.json` (jamais de vidéo, d'image ni d'audio).",
+        ]
     lignes += [
         "",
         "## Demande (transmise par Hermes, confirmée par l'utilisateur)",
@@ -196,9 +213,10 @@ class Executeur:
         dossier.mkdir(parents=True, exist_ok=True)
         consigne = dossier / f"{id_}.md"
         pub, adresse, auto = self._publication(nom)
+        video = self._dossier_video(nom, id_)
         consigne.write_text(
             consigne_claude(
-                t, branche, base, not base_existait, pub.source if pub else None, adresse
+                t, branche, base, not base_existait, pub.source if pub else None, adresse, video
             ),
             encoding="utf-8",
         )
@@ -249,6 +267,9 @@ class Executeur:
         if pub and not (auto and not self.miroirs.contient(nom, branche, pub.source)):
             # En tête : la ligne (et le lien) reste visible même si le résumé est tronqué.
             resume = f"{self._publier(nom, branche, pub, adresse, auto)}\n\n{resume}".strip()
+        chemin_video = None
+        if video and erreur is None:
+            chemin_video, erreur = self._rendre(id_, video)
         depot.transition(
             self.conn,
             id_,
@@ -262,8 +283,42 @@ class Executeur:
             tours=sortie.get("num_turns"),
             cout_equivalent_usd=sortie.get("total_cost_usd"),
             erreur=erreur,
+            video=str(chemin_video) if chemin_video else None,
         )
         log.info("tâche terminée", extra={"donnees": {"id": id_, "commits": n, "pr": bool(pr_url)}})
+
+    def _dossier_video(self, nom: str, id_: int) -> Path | None:
+        v = self.s.video
+        return v.rendus / str(id_) if v and nom in v.projets else None
+
+    def _rendre(self, id_: int, dossier: Path) -> tuple[Path | None, str | None]:
+        """Rendu final (agent-codeur rendre), puis copie de la vidéo pour le bot Contrôle.
+
+        Renvoie (vidéo, erreur). Le rendu dure des heures : il est fait hors de Claude Code.
+        """
+        assert self.s.video is not None
+        if not (dossier / "rendu.json").is_file():
+            return None, "pas de vidéo : Claude Code n'a pas écrit rendu.json"
+        log.info("rendu vidéo", extra={"donnees": {"id": id_}})
+        r = self.lanceur.rendre(
+            id_, lambda: self._annulee(id_), self.s.video.duree_max_rendu_min * 60
+        )
+        if r.interruption == "annulation":
+            raise Annulation
+        if r.interruption == "delai":
+            return None, f"rendu vidéo trop long ({self.s.video.duree_max_rendu_min} min au plus)"
+        if r.code != 0:
+            return None, f"rendu vidéo en échec : {(r.stderr or r.stdout).strip()[-600:]}"
+        source = next(
+            (p for p in (dossier / "video-telegram.mp4", dossier / "video.mp4") if p.is_file()),
+            None,
+        )
+        if source is None:
+            return None, "rendu vidéo terminé sans fichier video.mp4"
+        self.s.video.envois.mkdir(parents=True, exist_ok=True)
+        cible = self.s.video.envois / f"{id_}.mp4"
+        shutil.copyfile(source, cible)
+        return cible, None
 
     def _publication(self, nom: str) -> tuple[Publication | None, str, bool]:
         """(publication, adresse, automatique) du projet : réglage explicite, sinon publication_auto."""

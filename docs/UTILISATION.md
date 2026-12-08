@@ -151,6 +151,41 @@ voix-nano --text-file texte.txt --prompt-speech voix_fr.wav --output sortie.wav
 
 N'utilise ni OmniVoice (licence CC-BY-NC), ni la voix d'une vraie personne sans son accord.
 
+## Vidéos 3D à la demande
+
+Deux skills, versions VPS dans `video/skills/` (`docs/DECISIONS.md`, D24) : `video-3d-ville` (histoire racontée dans un monde de personnages en blocs, 60 à 90 s) et `video-3d-absurde` (humour absurde, 15 à 30 s). Elles sont en français seulement, à la demande ; la tâche de nuit viendra plus tard.
+
+### Installer (une fois)
+
+1. **Banque de voix, sur le PC** : place les extraits dans `voix\banque\` (une voix = `<nom>.wav` + `<nom>.txt`, voir `voix\banque\LISEZMOI.md`).
+2. **Envoi** : `.\pc\deploiement.ps1 -Hote <IP> -Utilisateur <toi> -Voix` (après commit : l'archive est le dernier commit).
+3. **Sur le VPS**, dans l'ordre :
+   ```bash
+   cd /tmp && sudo rm -rf /tmp/agent-vps-maj && mkdir /tmp/agent-vps-maj && tar -xzf /tmp/agent-vps.tgz -C /tmp/agent-vps-maj
+   sudo bash /tmp/agent-vps-maj/scripts/mise_a_jour.sh     # lanceur agent-codeur, exécuteur (6 Go), bot Contrôle
+   sudo bash /tmp/agent-vps-maj/scripts/08_video.sh        # Blender, Whisper, voix, skills, droits, mesure
+   ```
+   `08_video.sh` mesure le rendu avec trois réglages (Cycles, Eevee, Eevee dans un écran virtuel), affiche le temps par image et l'estimation pour 30 s et 90 s, puis te demande lequel garder. Rapatrie les images pour les comparer : `scp <toi>@<IP>:/tmp/video-mesure-*.jpg .` (et `/tmp/video-essai-voix.wav`, `/tmp/video-essai-image.jpg` pour l'essai complet).
+4. **Activer le projet** dans `/etc/agent-vps/config.yaml` (`sudo nano /etc/agent-vps/config.yaml`), en remplaçant `video: null` (ou en ajoutant à la fin) :
+   ```yaml
+   video:
+     projets: [videos]
+     rendus: /home/codeur/rendus
+     envois: /srv/agent/videos
+     duree_max_rendu_min: 480
+   ```
+   puis `sudo systemctl restart agent-executeur agent-controle`.
+
+### Demander une vidéo
+
+À Hermes, par exemple : « Fais une vidéo video-3d-ville : la légende d'un boulanger qui pétrit la nuit avec un chat lumineux, ton tendre, voix conteur-grave. » Il propose une tâche sur le projet `videos` ; tu la lances dans le bot Contrôle.
+
+1. Claude Code (45 min au plus) écrit l'histoire et `story.json` dans `/home/codeur/rendus/<n°>/`, rend une image par plan, les vérifie, puis écrit `rendu.json`. Seule l'histoire est commitée (`episodes/<n°>.json`, pull request comme d'habitude).
+2. L'exécuteur lance ensuite le **rendu final sans Claude** (`agent-codeur rendre`, priorité basse, `duree_max_rendu_min` au plus). Pendant ce temps, les autres tâches attendent.
+3. Le bot Contrôle envoie le résultat, puis la vidéo (recompressée sous 48 Mo si besoin, limite des bots Telegram). La vidéo complète reste dans `/home/codeur/rendus/<n°>/video.mp4`.
+
+`/annuler <n°>` arrête aussi le rendu. Pour retirer un dossier de travail : `sudo -u codeur rm -rf /home/codeur/rendus/<n°>`.
+
 ## Journaux utiles
 
 ```bash

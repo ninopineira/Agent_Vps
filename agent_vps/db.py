@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS taches (
     resume TEXT,
     tours INTEGER,
     cout_equivalent_usd REAL,
-    erreur TEXT
+    erreur TEXT,
+    video TEXT
 );
 CREATE INDEX IF NOT EXISTS taches_statut ON taches(statut);
 CREATE TABLE IF NOT EXISTS projets (
@@ -54,6 +55,8 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 CREATE TABLE IF NOT EXISTS alertes (cle TEXT PRIMARY KEY, ts TEXT NOT NULL);
 """
+# Colonnes ajoutées après la première installation : créées dans les bases existantes.
+COLONNES_AJOUTEES = {"taches": {"video": "TEXT"}}  # vidéo à envoyer par le bot Contrôle
 
 SCHEMA_BUDGET = """
 CREATE TABLE IF NOT EXISTS appels (
@@ -95,4 +98,19 @@ def connecter(chemin: str | Path, schema: str) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.executescript(schema)
+    _ajouter_colonnes(conn)
     return conn
+
+
+def _ajouter_colonnes(conn: sqlite3.Connection) -> None:
+    for table, colonnes in COLONNES_AJOUTEES.items():
+        existantes = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if not existantes:  # autre base (budget)
+            continue
+        for nom, type_ in colonnes.items():
+            if nom not in existantes:
+                try:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {type_}")
+                except sqlite3.OperationalError as e:  # ajoutée au même moment par un autre service
+                    if "duplicate column" not in str(e):
+                        raise

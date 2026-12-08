@@ -19,6 +19,7 @@ SCRIPTS = [
     *sorted((RACINE / "scripts").glob("*.sh")),
     RACINE / "claude" / "agent-codeur",
     RACINE / "voix" / "voix-nano",
+    RACINE / "video" / "video-blender",
 ]
 UNITES = {p.stem: p.read_text(encoding="utf-8") for p in (RACINE / "systemd").glob("*.service")}
 

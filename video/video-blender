@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# video-blender — Blender des skills vidéo. Installé en /usr/local/bin/video-blender (root:root 755) par
+# 08_video.sh ; agent-codeur le donne aux skills (variable BLENDER). Les options passent telles quelles.
+# Le VPS n'a pas de carte graphique : avec VIDEO_XVFB=1 (Eevee), Blender tourne dans un écran virtuel.
+set -euo pipefail
+# shellcheck source=/dev/null
+. /etc/agent-vps/video.conf
+: "${BLENDER_DIR:?}"
+if [[ "${VIDEO_XVFB:-0}" == 1 ]]; then
+  exec xvfb-run -a -s "-screen 0 1280x1024x24" "$BLENDER_DIR/blender" "$@"
+fi
+exec "$BLENDER_DIR/blender" "$@"

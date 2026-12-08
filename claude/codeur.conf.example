@@ -13,10 +13,11 @@ GIT_EMAIL="agent-vps@localhost"
 # (--permission-mode dontAsk). Lancer npm/python/pytest revient à exécuter du code : c'est voulu,
 # l'utilisateur codeur n'a accès ni à GitHub, ni au trading, ni aux secrets de l'agent.
 # Skill : skills de /home/codeur/.claude/skills (06_skills.sh), des plugins et du dépôt (.claude/skills/).
+# ffmpeg, ffprobe : planche des images de contrôle des skills vidéo (08_video.sh les ajoute si besoin).
 OUTILS="Read,Edit,Write,Glob,Grep,WebSearch,WebFetch,Skill,\
 Bash(git *),\
 Bash(ls *),Bash(cat *),Bash(head *),Bash(tail *),Bash(wc *),Bash(mkdir *),Bash(cp *),Bash(mv *),Bash(touch *),\
-Bash(rm *),Bash(unzip *),\
+Bash(rm *),Bash(unzip *),Bash(ffmpeg *),Bash(ffprobe *),\
 Bash(npm *),Bash(npx *),Bash(node *),Bash(pnpm *),Bash(python3 *),Bash(uv *),Bash(pytest *),Bash(ruff *),\
 Bash(make *),Bash(cargo *),Bash(go *)"
 

@@ -112,6 +112,17 @@ class PublicationAuto(_Strict):
     url: str = ""  # adresse du site, pour annoncer le lien (ex. https://exemple.sslip.io)
 
 
+class Video(_Strict):
+    """Projets vidéo : après Claude Code, rendu final (agent-codeur rendre) puis envoi par le bot Contrôle."""
+
+    projets: list[str] = Field(min_length=1)
+    rendus: Path = Path(
+        "/home/codeur/rendus"
+    )  # dossiers de travail <n° de tâche>/ (codeur:agent 2750)
+    envois: Path = Path("/srv/agent/videos")  # vidéos en attente d'envoi Telegram (agent)
+    duree_max_rendu_min: int = Field(default=480, ge=1)
+
+
 class Settings(_Strict):
     chemins: Chemins
     budget: Budget
@@ -122,6 +133,7 @@ class Settings(_Strict):
     controle: Controle
     publication: dict[str, Publication] = {}  # clé : nom du projet ; l'emporte sur publication_auto
     publication_auto: PublicationAuto | None = None
+    video: Video | None = None
 
 
 def depuis_dict(data: dict[str, Any]) -> Settings:

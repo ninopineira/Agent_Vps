@@ -6,6 +6,7 @@
 #   agent-codeur preparer  <projet> <branche_base> <branche>
 #   agent-codeur executer  <projet> <fichier_consigne> <max_tours> [modele]
 #   agent-codeur finaliser <projet> <fichier_message>
+#   agent-codeur rendre    <n°_de_tâche>          (vidéo : rendu final de RENDUS/<n°>, sans Claude)
 set -euo pipefail
 umask 027                                   # fichiers lisibles par le groupe agent (lecture des branches)
 
@@ -13,8 +14,21 @@ CONF=/etc/agent-vps/codeur.conf             # MIROIRS, PROJETS, CONSIGNES, GIT_N
 # shellcheck source=/dev/null
 . "$CONF"
 : "${MIROIRS:?}" "${PROJETS:?}" "${CONSIGNES:?}" "${GIT_NOM:?}" "${GIT_EMAIL:?}" "${OUTILS:?}" "${OUTILS_INTERDITS:?}"
+# Vidéos (facultatif, scripts/08_video.sh) : RENDUS, BLENDER_DIR, VIDEO_PY_DIR, VIDEO_WHISPER, VIDEO_VOIX_DIR,
+# VIDEO_MOTEUR, VIDEO_FILS, VIDEO_NICE, TELEGRAM_MAX_MO.
+VIDEO_CONF=/etc/agent-vps/video.conf
+if [[ -f "$VIDEO_CONF" ]]; then
+  # shellcheck source=/dev/null
+  . "$VIDEO_CONF"
+fi
 
 erreur() { echo "agent-codeur : $*" >&2; exit 2; }
+# Outils des skills vidéo (make.py, tts.py), pour Claude Code (images de contrôle) et pour le rendu.
+env_video() {
+  export VIDEO_PY="$VIDEO_PY_DIR/.venv/bin/python" BLENDER=/usr/local/bin/video-blender VOIX_NANO=/usr/local/bin/voix-nano
+  export VIDEO_WHISPER VIDEO_VOIX_DIR VIDEO_MOTEUR VIDEO_FILS
+}
+video_active() { [[ -f "$VIDEO_CONF" && -n "${RENDUS:-}" && -d "${RENDUS:-}" ]]; }
 valider_projet() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || erreur "nom de projet invalide"; }
 valider_branche() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ && "$1" != *..* ]] || erreur "nom de branche invalide"; }
 valider_fichier() {                         # uniquement un fichier déposé par agent dans CONSIGNES
@@ -77,6 +91,10 @@ case "$cmd" in
           --allowedTools "$OUTILS"
           --disallowedTools "$OUTILS_INTERDITS")
     [[ -n "$modele" ]] && args+=(--model "$modele")
+    if video_active; then                    # dossiers de travail des vidéos (images de contrôle)
+      args+=(--add-dir "$RENDUS")
+      env_video
+    fi
     exec claude "${args[@]}"
     ;;
 
@@ -89,6 +107,41 @@ case "$cmd" in
       g -C "$dossier" add -A
       g -C "$dossier" commit -q -F "$message"
     fi
+    ;;
+
+  rendre)
+    # Rendu final d'une vidéo préparée par Claude Code dans RENDUS/<n°> (story.json, rendu.json).
+    # Lancé par l'exécuteur APRÈS Claude Code : des heures de calcul, sans consommer l'abonnement.
+    [[ $# -eq 1 ]] || erreur "usage : rendre <n°_de_tâche>"
+    tache=$1
+    [[ "$tache" =~ ^[0-9]{1,9}$ ]] || erreur "numéro de tâche invalide"
+    video_active || erreur "vidéo non installée (scripts/08_video.sh)"
+    : "${VIDEO_NICE:?}" "${TELEGRAM_MAX_MO:?}"
+    dossier="$RENDUS/$tache"
+    [[ -d "$dossier" && ! -L "$dossier" && -f "$dossier/story.json" && -f "$dossier/rendu.json" ]] \
+      || erreur "story.json ou rendu.json absent de $dossier"
+    skill="$(jq -r '.skill // empty' "$dossier/rendu.json")"
+    [[ "$skill" =~ ^video-[a-z0-9-]{1,40}$ ]] || erreur "skill invalide dans rendu.json : $skill"
+    make="/home/codeur/.claude/skills/$skill/scripts/make.py"
+    [[ -f "$make" ]] || erreur "skill absente : $skill"
+    env_video
+    export HOME=/home/codeur LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin
+    cd "$dossier"
+    rm -f video.mp4 video-telegram.mp4
+    nice -n "$VIDEO_NICE" python3 "$make" story.json video.mp4 --dir "$dossier"
+    [[ -s video.mp4 ]] || erreur "video.mp4 absent après le rendu"
+    # Un bot Telegram n'envoie pas plus de 50 Mo : copie plus légère si besoin (débit calculé sur la durée).
+    max=$(( TELEGRAM_MAX_MO * 1024 * 1024 ))
+    if (( $(stat -c %s video.mp4) > max )); then
+      duree="$(ffprobe -v error -show_entries format=duration -of csv=p=0 video.mp4)"
+      secondes=$(( ${duree%.*} + 1 ))
+      kbits=$(( max * 8 * 9 / 10 / 1000 / secondes - 128 ))
+      (( kbits > 300 )) || erreur "vidéo trop longue pour Telegram ($secondes s)"
+      nice -n "$VIDEO_NICE" ffmpeg -y -v error -i video.mp4 -c:v libx264 -preset medium \
+        -b:v "${kbits}k" -maxrate "${kbits}k" -bufsize "$(( kbits * 2 ))k" \
+        -c:a aac -b:a 128k -movflags +faststart video-telegram.mp4
+    fi
+    rm -rf shots                              # images du rendu : plusieurs centaines de Mo
     ;;
 
   *)

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from ..config import Settings
 from ..db import Horloge, iso, parse, utcnow
 from ..taches import depot
+from ..taches.modeles import Proposition
 
 
 class ClientBudget(Protocol):
@@ -40,6 +41,8 @@ AIDE = (
     "/taches — dernières tâches\n"
     "/tache N — détail d'une tâche\n"
     "/annuler N — annuler (ou arrêter) une tâche\n"
+    "/video_ville [thème] — vidéo 3D racontée, lancée tout de suite\n"
+    "/video_absurde [thème] — vidéo 3D absurde, lancée tout de suite\n"
     "/budget — dépense API du mois\n"
     "/local on|off — forcer le modèle local pour Hermes\n"
     "/aide — cette aide"
@@ -55,6 +58,8 @@ EMOJI = {
     "reussie": "✅",
     "echouee": "⚠️",
 }
+# Commandes vidéo : nom (avec « _ », seul caractère admis par Telegram, ou « - ») → skill.
+VIDEOS = {"ville": "video-3d-ville", "absurde": "video-3d-absurde"}
 
 
 def tronquer(texte: str | None, n: int) -> str:
@@ -236,6 +241,8 @@ class ServiceControle:
             return Reponse(self.texte_resultat(t) if t else "Tâche inconnue.")
         if nom == "/annuler" and args and args[0].isdigit():
             return self.annuler(int(args[0]))
+        if nom[:7] in ("/video_", "/video-") and nom[7:] in VIDEOS:
+            return self.video(VIDEOS[nom[7:]], " ".join(args))
         if nom == "/budget":
             return Reponse(self.texte_budget())
         if nom == "/local" and args and args[0].lower() in ("on", "off"):
@@ -246,6 +253,36 @@ class ServiceControle:
             depot.audit(self.conn, self.horloge(), "utilisateur", "local", True, {"actif": args[0]})
             return Reponse(f"Mode d'Hermes : {e['mode']} ({e['raison']}).")
         return Reponse("Commande inconnue. /aide")
+
+    def video(self, skill: str, theme: str) -> Reponse:
+        """Tâche vidéo demandée par l'utilisateur lui-même : créée déjà confirmée (règle 1 respectée)."""
+        if self.s.video is None:
+            return Reponse("Vidéos non activées : section video de config.yaml.")
+        theme = " ".join(theme.split())
+        if len(theme) > self.s.taches.consigne_max_caracteres - 200:
+            return Reponse("Thème trop long.")
+        projet = self.s.video.projets[0]
+        consigne = f"Fais une vidéo avec la skill {skill}. " + (
+            f"Thème et indications de l'utilisateur : {theme}"
+            if theme
+            else "Thème libre : choisis toi-même l'histoire, les personnages, le ton et la voix."
+        )
+        p = Proposition(
+            projet=projet,
+            titre=f"Vidéo {skill.removeprefix('video-3d-')} : {tronquer(theme, 60) or 'thème libre'}",
+            consigne=consigne,
+            nouveau=depot.projet(self.conn, projet) is None,
+        )
+        maintenant = self.horloge()
+        t = depot.creer_proposition(
+            self.conn, p, self.s.taches.max_tours_defaut, maintenant, origine="utilisateur"
+        )
+        depot.transition(
+            self.conn, t["id"], ("proposee",), "confirmee", confirme_le=iso(maintenant)
+        )
+        depot.marquer_notifie(self.conn, t["id"], "confirmee", None)  # annoncé par cette réponse
+        depot.audit(self.conn, maintenant, "utilisateur", "video", True, {"tache": t["id"]})
+        return Reponse(f"▶️ Tâche n°{t['id']} confirmée : {p.titre}\nEn file d'attente.")
 
     def annuler(self, id_: int) -> Reponse:
         maintenant = iso(self.horloge())

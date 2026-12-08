@@ -218,6 +218,34 @@ def test_commandes(service):
     assert "inconnue" in service.commande("/n_importe_quoi", []).texte
 
 
+def test_commande_video_sans_section_video(service, conn):
+    assert "non activées" in service.commande("/video_ville", []).texte
+    assert depot.recentes(conn) == []
+
+
+@pytest.mark.parametrize(
+    ("commande", "skill"),
+    [("/video_ville", "video-3d-ville"), ("/video-absurde", "video-3d-absurde")],
+)
+def test_commande_video_lance_directement(tmp_path, conn, horloge, commande, skill):
+    from conftest import settings_de_test
+
+    s = settings_de_test(tmp_path, video={"projets": ["videos"]})
+    svc = ServiceControle(s, conn, CHAT, FauxBudget(), horloge)
+    r = svc.commande(commande, ["un", "chat", "lumineux"])
+    (t,) = depot.recentes(conn)
+    assert f"n°{t['id']} confirmée" in r.texte
+    assert (t["statut"], t["origine"], t["projet"], t["nouveau"]) == (
+        "confirmee", "utilisateur", "videos", 1
+    )  # fmt: skip
+    assert skill in t["consigne"] and "un chat lumineux" in t["consigne"]
+    assert svc.notifications() == []  # déjà annoncée par la réponse
+    depot.enregistrer_projet(conn, "videos", None, "main", horloge())
+    svc.commande(commande, [])
+    t2 = depot.recentes(conn)[0]
+    assert "Thème libre" in t2["consigne"] and t2["nouveau"] == 0
+
+
 def test_alertes_budget_une_seule_fois(service):
     service.budget.e = {**service.budget.e, "part": 0.85, "depense_eur": 4.25}
     a = service.alertes_budget()

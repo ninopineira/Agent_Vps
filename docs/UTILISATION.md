@@ -26,6 +26,7 @@ Sans réponse, elle expire au bout de 30 minutes. Une fois la tâche lancée, tu
 | `/taches` | dernières tâches |
 | `/tache 4` | détail de la tâche 4 |
 | `/annuler 4` | refuse (proposée), annule (en attente) ou arrête Claude Code (en cours) |
+| `/video_ville [thème]`, `/video_absurde [thème]` | vidéo 3D lancée tout de suite, sans passer par Hermes (voir « Vidéos 3D à la demande ») |
 | `/budget` | dépense API du mois, mode actuel d'Hermes |
 | `/local on` / `/local off` | forcer le modèle local pour Hermes, ou revenir à l'API |
 | `/aide` | aide |
@@ -179,6 +180,8 @@ Deux skills, versions VPS dans `video/skills/` (`docs/DECISIONS.md`, D24) : `vid
 ### Demander une vidéo
 
 À Hermes, par exemple : « Fais une vidéo video-3d-ville : la légende d'un boulanger qui pétrit la nuit avec un chat lumineux, ton tendre, voix conteur-grave. » Il propose une tâche sur le projet `videos` ; tu la lances dans le bot Contrôle.
+
+Ou directement dans le bot Contrôle, sans Hermes ni bouton à confirmer : `/video_ville` ou `/video_absurde`, suivi si tu veux du thème (`/video_ville la légende d'un boulanger et d'un chat lumineux, voix conteur-grave`). Sans thème, Claude Code choisit l'histoire, les personnages et la voix. La tâche part en file d'attente aussitôt, sur le premier projet de `video.projets`.
 
 1. Claude Code (45 min au plus) écrit l'histoire et `story.json` dans `/home/codeur/rendus/<n°>/`, rend une image par plan, les vérifie, puis écrit `rendu.json`. Seule l'histoire est commitée (`episodes/<n°>.json`, pull request comme d'habitude).
 2. L'exécuteur lance ensuite le **rendu final sans Claude** (`agent-codeur rendre`, priorité basse, `duree_max_rendu_min` au plus). Pendant ce temps, les autres tâches attendent.

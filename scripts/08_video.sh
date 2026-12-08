@@ -160,8 +160,10 @@ essayer() {                                  # essayer <libellé> <moteur> [xvfb
   c mkdir -p "$sortie"
   echo "--- $libelle (30 min au plus)"
   debut=$(date +%s)
-  if c /usr/bin/time -f "    mémoire maximale : %M Ko" timeout 1800 nice -n "$VIDEO_NICE" \
-      "$@" "$BLENDER_DIR/blender" -b --factory-startup -P "$SKILLS/video-3d-ville/scripts/scene3d.py" -- \
+  # timeout juste devant Blender : placé devant xvfb-run, il ne tuait que ce script, qui attend
+  # Blender avant de traiter le signal (la mesure dépassait alors les 30 min).
+  if c /usr/bin/time -f "    mémoire maximale : %M Ko" nice -n "$VIDEO_NICE" \
+      "$@" timeout -k 30 1800 "$BLENDER_DIR/blender" -b --factory-startup -P "$SKILLS/video-3d-ville/scripts/scene3d.py" -- \
       --story "$SKILLS/video-3d-ville/assets/story.example.json" --timing "$mesure/timing.json" \
       --out "$sortie" --out-stills "$sortie" --only 0 --engine "$moteur" --threads "$VIDEO_FILS" \
       > "$journal" 2>&1; then

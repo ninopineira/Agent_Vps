@@ -165,6 +165,12 @@ if ($Voix) {
         if ($f.Name -cnotmatch '^[a-z0-9][a-z0-9_-]{0,40}\.(wav|txt)$') {
             throw "nom refusé dans la banque (minuscules, chiffres, - et _) : $($f.Name)"
         }
+        # Une voix = <nom>.wav + <nom>.txt (description lue par Claude) : un essai non renommé
+        # (conteur-grave-1000.wav à côté de conteur-grave.txt) serait sinon une voix sans description.
+        $jumeau = Join-Path $banque ($f.BaseName + $(if ($f.Extension -eq ".wav") { ".txt" } else { ".wav" }))
+        if (-not (Test-Path $jumeau)) {
+            throw "$($f.Name) sans $(Split-Path $jumeau -Leaf) dans la banque (une voix = <nom>.wav + <nom>.txt)"
+        }
     }
     if (-not @($fichiers | Where-Object { $_.Extension -eq ".wav" }).Count) {
         throw "aucune voix (.wav) dans $banque"

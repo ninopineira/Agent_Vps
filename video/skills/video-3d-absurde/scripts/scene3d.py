@@ -13,6 +13,7 @@ import argparse
 import json
 import math
 import random
+import shutil
 import sys
 from pathlib import Path
 
@@ -396,7 +397,7 @@ def camera(spec, chars, props, N, fps):
 
 
 # ---------------------------------------------------------------- plan
-RENDU = {"engine": "eevee", "threads": 0}  # --engine, --threads
+RENDU = {"engine": "eevee", "threads": 0, "step": 1}  # --engine, --threads, --step
 
 
 def moteur(sc, samples):
@@ -477,8 +478,22 @@ def render_shot(i, shot, story, tim, args, fps, lead):
         for old in d.glob("*.jpg"):
             old.unlink()
         sc.render.filepath = str(d) + "/"
+        sc.frame_step = RENDU["step"]
         bpy.ops.render.render(animation=True)
+        combler(d, N)
     print(f"[3d] plan {i:02d} : {N} images", flush=True)
+
+
+def combler(d, N):
+    """Avec --step > 1, Blender n'a rendu qu'une image sur `step` : chaque image sautée reçoit une copie
+    de la précédente, pour que le montage trouve les N images (animation calée sur 30 i/s, saccade de jouet)."""
+    prec = None
+    for f in range(1, N + 1):
+        img = Path(d) / f"{f:04d}.jpg"
+        if img.exists():
+            prec = img
+        elif prec is not None:
+            shutil.copyfile(prec, img)
 
 
 # ---------------------------------------------------------------- galerie & catalogue
@@ -547,8 +562,9 @@ def main():
     ap.add_argument("--catalog")
     ap.add_argument("--engine", choices=["eevee", "cycles"], default="eevee")
     ap.add_argument("--threads", type=int, default=0)
+    ap.add_argument("--step", type=int, default=1, help="une image rendue sur STEP, les autres recopiées")
     args = ap.parse_args(argv)
-    RENDU.update(engine=args.engine, threads=max(args.threads, 0))
+    RENDU.update(engine=args.engine, threads=max(args.threads, 0), step=max(args.step, 1))
     # Blender résout les chemins relatifs à sa façon (pas depuis le dossier courant) : tout en absolu.
     args.out, args.out_stills = str(Path(args.out).resolve()), str(Path(args.out_stills).resolve())
     if args.catalog:

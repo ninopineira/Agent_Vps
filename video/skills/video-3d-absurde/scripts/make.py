@@ -9,7 +9,10 @@
 --preview : rendu à 50 % et 8 échantillons (environ 4x plus rapide) pour valider le rythme.
 --only    : ne re-rend que ces plans (les autres images déjà rendues sont réutilisées au montage).
 Sur le VPS, agent-codeur fournit VIDEO_PY (Python avec faster-whisper), BLENDER, VIDEO_MOTEUR,
-VIDEO_FILS et VIDEO_VOIX_DIR (banque de voix).
+VIDEO_FILS et VIDEO_VOIX_DIR (banque de voix), ainsi que les réglages du rendu final (sans carte
+graphique, il faut alléger le calcul) : VIDEO_ECHELLE (% de 1080x1920, image agrandie au montage),
+VIDEO_ECHANTILLONS et VIDEO_PAS (une image rendue sur VIDEO_PAS, les autres recopiées).
+Sans ces variables (sur le PC) : 100 %, 24 échantillons, toutes les images.
 """
 import argparse
 import glob
@@ -74,9 +77,13 @@ def main():
     W.mkdir(parents=True, exist_ok=True)
     story, out = str((W / a.story).resolve()), str((W / a.out).resolve())  # chemin absolu : inchangé
     run([find_py(a.py), str(HERE / "tts.py"), story], "voix")
+    final = not (a.preview or a.stills)
+    echelle = os.environ.get("VIDEO_ECHELLE", "100") if final else "50"
+    echantillons = os.environ.get("VIDEO_ECHANTILLONS", "24") if final else "8"
+    pas = os.environ.get("VIDEO_PAS", "1") if final else "1"
     cmd = [find_blender(a.blender), "-b", "--factory-startup", "-P", str(HERE / "scene3d.py"), "--",
            "--story", story, "--timing", "voice/timing.json", "--out", "shots",
-           "--scale", "50" if a.preview or a.stills else "100", "--samples", "8" if a.preview or a.stills else "24",
+           "--scale", echelle, "--samples", echantillons, "--step", pas,
            "--engine", a.engine, "--threads", os.environ.get("VIDEO_FILS", "0")]
     if a.stills:
         cmd.append("--stills")

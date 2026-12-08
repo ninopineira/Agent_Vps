@@ -19,7 +19,7 @@ Ce que l'utilisateur donne : un **thème** et des **personnages** (en quelques m
 
 ## Outils (installés par `scripts/08_video.sh` du projet Agent_Vps)
 
-- **Blender** pour Linux (`/opt/blender`, lancé par `video-blender`), moteur `cycles` (processeur) ou `eevee` selon la mesure faite à l'installation.
+- **Blender** pour Linux (`/opt/blender`, lancé par `video-blender`), moteur `cycles` (processeur). Le rendu final est allégé (image à 50 % agrandie, 8 échantillons, une image sur deux à 30 i/s) : éviter les détails minuscules et les textes fins dans le décor ; les images de contrôle (`--stills`, 50 %) donnent déjà la netteté finale.
 - **ffmpeg / ffprobe** (avec libass).
 - **voix-nano** (MOSS-TTS-Nano) et un Python avec faster-whisper.
 - Variables fournies par le lanceur : `VIDEO_PY`, `BLENDER`, `VIDEO_MOTEUR`, `VIDEO_FILS`, `VIDEO_VOIX_DIR`, `VIDEO_WHISPER`. `make.py` les lit tout seul.

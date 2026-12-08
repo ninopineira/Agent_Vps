@@ -165,7 +165,7 @@ Deux skills, versions VPS dans `video/skills/` (`docs/DECISIONS.md`, D24) : `vid
    sudo bash /tmp/agent-vps-maj/scripts/mise_a_jour.sh     # lanceur agent-codeur, exécuteur (6 Go), bot Contrôle
    sudo bash /tmp/agent-vps-maj/scripts/08_video.sh        # Blender, Whisper, voix, skills, droits, mesure
    ```
-   `08_video.sh` mesure le rendu avec trois réglages (Cycles, Eevee, Eevee dans un écran virtuel), affiche le temps par image et l'estimation pour 30 s et 90 s, puis te demande lequel garder. Rapatrie les images pour les comparer : `scp <toi>@<IP>:/tmp/video-mesure-*.jpg .` (et `/tmp/video-essai-voix.wav`, `/tmp/video-essai-image.jpg` pour l'essai complet).
+   `08_video.sh` mesure le rendu final avec les réglages de `/etc/agent-vps/video.conf` (Cycles, image à 50 % agrandie au montage, 8 échantillons, une image sur deux : D25) et affiche l'estimation pour 30 s et 90 s de vidéo. Rapatrie l'image de contrôle pour juger la netteté : `scp <toi>@<IP>:/tmp/video-mesure.jpg .` (et `/tmp/video-essai-voix.wav`, `/tmp/video-essai-image.jpg` pour l'essai complet).
 4. **Activer le projet** dans `/etc/agent-vps/config.yaml` (`sudo nano /etc/agent-vps/config.yaml`), en remplaçant `video: null` (ou en ajoutant à la fin) :
    ```yaml
    video:

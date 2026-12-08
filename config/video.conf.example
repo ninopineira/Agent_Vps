@@ -18,11 +18,20 @@ VIDEO_VOIX_DIR="/usr/local/share/agent-vps/voix"
 # dans /etc/agent-vps/config.yaml.
 RENDUS="/home/codeur/rendus"
 
-# Moteur de rendu, choisi d'après la mesure de 08_video.sh (le VPS n'a pas de carte graphique) :
-#   cycles : calcul sur processeur, fiable sans écran ;
-#   eevee  : émulé par le processeur (Mesa llvmpipe) ; VIDEO_XVFB=1 le lance dans un écran virtuel.
+# Moteur de rendu (le VPS n'a pas de carte graphique) :
+#   cycles : calcul sur processeur, fiable sans écran (70 s par image en pleine qualité, mesuré) ;
+#   eevee  : émulé par le processeur (Mesa llvmpipe) : 170 s par image, mesuré, à éviter ;
+#            VIDEO_XVFB=1 le lance dans un écran virtuel.
 VIDEO_MOTEUR="cycles"
 VIDEO_XVFB=0
+# Allègement du rendu final, environ 24 fois moins de calcul qu'en pleine qualité :
+#   VIDEO_ECHELLE      % de 1080x1920 rendu, puis image agrandie par ffmpeg (lanczos) au montage ;
+#   VIDEO_ECHANTILLONS échantillons Cycles (débruitage activé) ;
+#   VIDEO_PAS          une image rendue sur VIDEO_PAS, les autres recopiées (2 : 15 i/s affichées à 30).
+# Pleine qualité : 100, 24, 1.
+VIDEO_ECHELLE=50
+VIDEO_ECHANTILLONS=8
+VIDEO_PAS=2
 # Processeurs pour Blender, Whisper et ffmpeg (le VPS en a 6 : en laisser pour le trading et Hermes),
 # et priorité basse (nice) pour le rendu final.
 VIDEO_FILS=5

@@ -36,7 +36,7 @@ cat <<EOF
   4. installer la banque de voix de $ARCHIVE_VOIX (si présente) et les skills video-3d-* pour codeur ;
   5. créer les dossiers de travail, le lanceur video-blender, et autoriser ffmpeg/ffprobe à Claude Code
      (après confirmation) ;
-  6. mesurer le rendu (Cycles, Eevee, Eevee dans un écran virtuel), puis te faire choisir le moteur ;
+  6. mesurer le rendu final avec les réglages de $CONF (Cycles allégé) ;
   7. faire un essai complet (voix + images de contrôle) si la banque contient une voix.
 EOF
 confirmer "Continuer ?" || exit 1
@@ -52,10 +52,18 @@ if [[ -f "$CONF" ]]; then
 else
   install -o root -g root -m 644 "$SOURCE/config/video.conf.example" "$CONF"
 fi
+# Réglages ajoutés depuis la première installation : repris de l'exemple s'ils manquent (rien n'est écrasé).
+for cle in VIDEO_ECHELLE VIDEO_ECHANTILLONS VIDEO_PAS; do
+  if ! grep -q "^$cle=" "$CONF"; then
+    grep "^$cle=" "$SOURCE/config/video.conf.example" >> "$CONF"
+    echo "$CONF : $(grep "^$cle=" "$CONF") ajouté."
+  fi
+done
 # shellcheck source=/dev/null
 . "$CONF"
 : "${BLENDER_VERSION:?}" "${BLENDER_DIR:?}" "${VIDEO_PY_DIR:?}" "${VIDEO_WHISPER:?}" "${VIDEO_WHISPER_DEPOT:?}"
 : "${VIDEO_VOIX_DIR:?}" "${RENDUS:?}" "${VIDEO_FILS:?}" "${VIDEO_NICE:?}"
+: "${VIDEO_ECHELLE:?}" "${VIDEO_ECHANTILLONS:?}" "${VIDEO_PAS:?}"
 cible="/opt/blender-$BLENDER_VERSION"
 if [[ -x "$cible/blender" ]]; then
   echo "Blender $BLENDER_VERSION : déjà présent."
@@ -140,65 +148,50 @@ elif confirmer "Autoriser Bash(ffmpeg *) et Bash(ffprobe *) à Claude Code (plan
 fi
 
 titre "6. Mesure du rendu"
-# Premier plan de l'exemple de video-3d-ville (port, foule) : 24 images en 1080x1920, 24 échantillons,
-# construction de la scène comprise. Lancé en tant que codeur, comme le vrai rendu.
+# Premier plan de l'exemple de video-3d-ville (port, foule) : 24 images avec les réglages du rendu final
+# (moteur, échelle, échantillons, pas de $CONF), construction de la scène comprise. Lancé en tant que
+# codeur, comme le vrai rendu. Eevee sur processeur, mesuré une fois : 170 s par image, contre 70 s pour
+# Cycles en pleine qualité (docs/DECISIONS.md, D24).
 mesure="$RENDUS/mesure"
 c rm -rf "$mesure"
-c mkdir -p "$mesure"
-c "$PY" - "$SKILLS/video-3d-ville/assets/story.example.json" "$mesure/timing.json" <<'EOF'
+c mkdir -p "$mesure/images"
+c "$PY" - "$SKILLS/video-3d-ville/assets/story.example.json" "$mesure/timing.json" <<'PY'
 import json
 import sys
 
 n = len(json.load(open(sys.argv[1], encoding="utf-8"))["shots"])
 plan = {"frames": 24, "words": [], "start": 0.0, "dur": 0.6}
 json.dump({"fps": 30, "lead": 0.15, "total": 0.8, "shots": [plan] * n}, open(sys.argv[2], "w"))
-EOF
-declare -A resultats=()
-essayer() {                                  # essayer <libellé> <moteur> [xvfb-run…]
-  local libelle="$1" moteur="$2"; shift 2
-  local sortie="$mesure/$libelle" journal="$attente/$libelle.log" debut fin n
-  c mkdir -p "$sortie"
-  echo "--- $libelle (30 min au plus)"
-  debut=$(date +%s)
-  # timeout juste devant Blender : placé devant xvfb-run, il ne tuait que ce script, qui attend
-  # Blender avant de traiter le signal (la mesure dépassait alors les 30 min).
-  if c /usr/bin/time -f "    mémoire maximale : %M Ko" nice -n "$VIDEO_NICE" \
-      "$@" timeout -k 30 1800 "$BLENDER_DIR/blender" -b --factory-startup -P "$SKILLS/video-3d-ville/scripts/scene3d.py" -- \
-      --story "$SKILLS/video-3d-ville/assets/story.example.json" --timing "$mesure/timing.json" \
-      --out "$sortie" --out-stills "$sortie" --only 0 --engine "$moteur" --threads "$VIDEO_FILS" \
-      > "$journal" 2>&1; then
-    fin=$(date +%s)
-    n="$(c find "$sortie/00" -name '*.jpg' | wc -l)"
-    if [[ "$n" -eq 24 ]]; then
-      resultats[$libelle]=$(( (fin - debut) * 100 / 24 ))   # centièmes de seconde par image
-      printf '    %s s par image (24 images en %s s)\n' "$(( resultats[$libelle] / 100 )).$(( resultats[$libelle] % 100 ))" "$(( fin - debut ))"
-      grep -h "mémoire maximale" "$journal" || true
-      c ffmpeg -v error -y -i "$sortie/00/0012.jpg" -vf scale=270:-1 "/tmp/video-mesure-$libelle.jpg" || true
-      return 0
-    fi
-  fi
-  attention "$libelle : échec. Fin du journal :"
+PY
+journal="$attente/mesure.log"
+echo "--- $VIDEO_MOTEUR, échelle $VIDEO_ECHELLE %, $VIDEO_ECHANTILLONS échantillons, une image sur $VIDEO_PAS (30 min au plus)"
+debut=$(date +%s)
+# timeout juste devant Blender (devant xvfb-run, il ne tuerait que ce script, qui attend Blender).
+xvfb=()
+[[ "$VIDEO_XVFB" == 1 ]] && xvfb=(xvfb-run -a -s "-screen 0 1280x1024x24")
+if c /usr/bin/time -f "    mémoire maximale : %M Ko" nice -n "$VIDEO_NICE" \
+    "${xvfb[@]}" timeout -k 30 1800 "$BLENDER_DIR/blender" -b --factory-startup \
+    -P "$SKILLS/video-3d-ville/scripts/scene3d.py" -- \
+    --story "$SKILLS/video-3d-ville/assets/story.example.json" --timing "$mesure/timing.json" \
+    --out "$mesure/images" --out-stills "$mesure/images" --only 0 --engine "$VIDEO_MOTEUR" \
+    --threads "$VIDEO_FILS" --scale "$VIDEO_ECHELLE" --samples "$VIDEO_ECHANTILLONS" --step "$VIDEO_PAS" \
+    > "$journal" 2>&1 \
+  && [[ "$(c find "$mesure/images/00" -name '*.jpg' | wc -l)" -eq 24 ]]; then
+  fin=$(date +%s)
+  cs=$(( (fin - debut) * 100 / 24 ))      # centièmes de seconde par image de la vidéo
+  printf '    %s s par image de la vidéo (24 images en %s s)\n' "$(( cs / 100 )).$(( cs % 100 ))" "$(( fin - debut ))"
+  grep -h "mémoire maximale" "$journal" || true
+  printf '    Rendu final estimé (30 i/s) : 30 s de vidéo ≈ %s min ; 90 s ≈ %s min\n' \
+    "$(( cs * 900 / 100 / 60 ))" "$(( cs * 2700 / 100 / 60 ))"
+  # Image de contrôle agrandie comme au montage : à rapatrier pour juger la netteté.
+  c ffmpeg -v error -y -i "$mesure/images/00/0011.jpg" -vf scale=1080:1920:flags=lanczos /tmp/video-mesure.jpg \
+    && echo "    Image de contrôle (1080x1920, agrandie comme au montage) : /tmp/video-mesure.jpg"
+else
+  attention "Mesure en échec. Fin du journal :"
   tail -n 8 "$journal" | sed 's/^/    /'
-}
-essayer cycles cycles
-essayer eevee eevee
-essayer eevee-xvfb eevee xvfb-run -a -s "-screen 0 1280x1024x24"
-echo
-echo "Estimation du rendu final (30 i/s), d'après la mesure :"
-for libelle in "${!resultats[@]}"; do
-  cs=${resultats[$libelle]}
-  printf '  %-11s 30 s de vidéo ≈ %s min ; 90 s ≈ %s min\n' "$libelle" "$(( cs * 900 / 100 / 60 ))" "$(( cs * 2700 / 100 / 60 ))"
-done
-echo "Images de contrôle (à rapatrier pour les comparer) : /tmp/video-mesure-*.jpg"
-echo "Moteur actuel : VIDEO_MOTEUR=$VIDEO_MOTEUR, VIDEO_XVFB=$VIDEO_XVFB"
-read -r -p "Moteur à garder [cycles / eevee / eevee-xvfb / Entrée = inchangé] : " choix
-case "$choix" in
-  cycles)     sed -i 's/^VIDEO_MOTEUR=.*/VIDEO_MOTEUR="cycles"/; s/^VIDEO_XVFB=.*/VIDEO_XVFB=0/' "$CONF" ;;
-  eevee)      sed -i 's/^VIDEO_MOTEUR=.*/VIDEO_MOTEUR="eevee"/; s/^VIDEO_XVFB=.*/VIDEO_XVFB=0/' "$CONF" ;;
-  eevee-xvfb) sed -i 's/^VIDEO_MOTEUR=.*/VIDEO_MOTEUR="eevee"/; s/^VIDEO_XVFB=.*/VIDEO_XVFB=1/' "$CONF" ;;
-  *)          echo "Inchangé." ;;
-esac
-c rm -rf "$mesure/cycles" "$mesure/eevee" "$mesure/eevee-xvfb"
+fi
+echo "Réglages dans $CONF (VIDEO_ECHELLE, VIDEO_ECHANTILLONS, VIDEO_PAS) ; relancer ce script pour remesurer."
+c rm -rf "$mesure/images"
 
 titre "7. Essai complet (voix + images de contrôle)"
 premiere="$(find "$VIDEO_VOIX_DIR" -maxdepth 1 -name '*.wav' -printf '%f\n' | sort | head -n1)"

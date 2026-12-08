@@ -96,13 +96,13 @@ def main():
             k += 1
         if len(ins) == 2:
             dur = tim["frames"] / fps
-            filters.append(ins[0] + f",scale=468:1768,pad=480:1780:6:6:color=0xd9a441[pa{i}]")
-            filters.append(ins[1] + f",scale=468:1768,pad=480:1780:6:6:color=0xd9a441[pb{i}]")
+            filters.append(ins[0] + f",scale=468:1768:flags=lanczos,pad=480:1780:6:6:color=0xd9a441[pa{i}]")
+            filters.append(ins[1] + f",scale=468:1768:flags=lanczos,pad=480:1780:6:6:color=0xd9a441[pb{i}]")
             filters.append(f"color=c=0x5a3a22:s=1080x1920:r={fps}:d={dur:.3f}[bg{i}]")
             filters.append(f"[bg{i}][pa{i}]overlay=40:70[ov{i}]")
             f = f"[ov{i}][pb{i}]overlay=560:70,format=yuv420p"
         else:
-            f = ins[0] + ",scale=1080:1920,format=yuv420p"
+            f = ins[0] + ",scale=1080:1920:flags=lanczos,format=yuv420p"
         fx = shot.get("fx", [])
         if "bw" in fx:
             f += ",hue=s=0"

@@ -15,7 +15,7 @@ CONF=/etc/agent-vps/codeur.conf             # MIROIRS, PROJETS, CONSIGNES, GIT_N
 . "$CONF"
 : "${MIROIRS:?}" "${PROJETS:?}" "${CONSIGNES:?}" "${GIT_NOM:?}" "${GIT_EMAIL:?}" "${OUTILS:?}" "${OUTILS_INTERDITS:?}"
 # Vidéos (facultatif, scripts/08_video.sh) : RENDUS, BLENDER_DIR, VIDEO_PY_DIR, VIDEO_WHISPER, VIDEO_VOIX_DIR,
-# VIDEO_MOTEUR, VIDEO_FILS, VIDEO_NICE, TELEGRAM_MAX_MO.
+# VIDEO_MOTEUR, VIDEO_FILS, VIDEO_NICE, TELEGRAM_MAX_MO, VIDEO_ECHELLE, VIDEO_ECHANTILLONS, VIDEO_PAS.
 VIDEO_CONF=/etc/agent-vps/video.conf
 if [[ -f "$VIDEO_CONF" ]]; then
   # shellcheck source=/dev/null
@@ -26,7 +26,7 @@ erreur() { echo "agent-codeur : $*" >&2; exit 2; }
 # Outils des skills vidéo (make.py, tts.py), pour Claude Code (images de contrôle) et pour le rendu.
 env_video() {
   export VIDEO_PY="$VIDEO_PY_DIR/.venv/bin/python" BLENDER=/usr/local/bin/video-blender VOIX_NANO=/usr/local/bin/voix-nano
-  export VIDEO_WHISPER VIDEO_VOIX_DIR VIDEO_MOTEUR VIDEO_FILS
+  export VIDEO_WHISPER VIDEO_VOIX_DIR VIDEO_MOTEUR VIDEO_FILS VIDEO_ECHELLE VIDEO_ECHANTILLONS VIDEO_PAS
 }
 video_active() { [[ -f "$VIDEO_CONF" && -n "${RENDUS:-}" && -d "${RENDUS:-}" ]]; }
 valider_projet() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || erreur "nom de projet invalide"; }
@@ -117,6 +117,8 @@ case "$cmd" in
     [[ "$tache" =~ ^[0-9]{1,9}$ ]] || erreur "numéro de tâche invalide"
     video_active || erreur "vidéo non installée (scripts/08_video.sh)"
     : "${VIDEO_NICE:?}" "${TELEGRAM_MAX_MO:?}"
+    # Sans ces réglages, make.py rendrait en pleine qualité (des dizaines d'heures sur le VPS).
+    : "${VIDEO_ECHELLE:?}" "${VIDEO_ECHANTILLONS:?}" "${VIDEO_PAS:?}"
     dossier="$RENDUS/$tache"
     [[ -d "$dossier" && ! -L "$dossier" && -f "$dossier/story.json" && -f "$dossier/rendu.json" ]] \
       || erreur "story.json ou rendu.json absent de $dossier"

@@ -85,7 +85,7 @@ def main():
             raise SystemExit(f"plan {i:02d} : {len(frames)} images rendues sur {tim['frames']} (relancer le rendu)")
         args += ["-framerate", str(fps), "-start_number", frames[0].stem.lstrip("0") or "0",
                  "-i", f"shots/{i:02d}/%04d.jpg"]
-        f = f"[{i}:v]trim=end_frame={tim['frames']},setpts=PTS-STARTPTS,format=yuv420p"
+        f = f"[{i}:v]trim=end_frame={tim['frames']},setpts=PTS-STARTPTS,scale=1080:1920:flags=lanczos,format=yuv420p"
         fx = shot.get("fx", [])
         if "flash" in fx:
             f += ",fade=t=in:st=0:d=0.45:color=white"

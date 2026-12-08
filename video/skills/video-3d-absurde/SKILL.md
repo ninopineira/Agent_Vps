@@ -9,6 +9,8 @@ Chaîne : **story.json** (écrit par Claude) → **voix** locale MOSS-TTS-Nano (
 
 Ce que l'utilisateur donne : un **thème** et des **personnages** (en quelques mots). Tout le reste (script, décors, actions, caméra) est à la charge de Claude.
 
+**Sans thème** (consigne « thème libre », ou seulement le style) : Claude invente le thème, les personnages et la chute, et choisit la voix dans la banque (`tts.py --liste`). Avant d'écrire, lire les titres et thèmes des épisodes déjà faits (`episodes/*.json` du dépôt) et ne pas en refaire un proche.
+
 ## Règle n° 1 : la voix (locale, banque de voix)
 
 - La voix est produite **sur le VPS** par MOSS-TTS-Nano, qui imite un **extrait de référence** de la banque de voix. Rien ne part sur Internet, et la licence (Apache-2.0) permet des vidéos monétisées.

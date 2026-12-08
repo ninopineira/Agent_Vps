@@ -9,6 +9,8 @@ Chaîne : **story.json** (écrit par Claude) → **voix** locale MOSS-TTS-Nano (
 
 Ce que l'utilisateur donne : un **thème** et des **personnages**. Tout le reste (histoire, décors, actions, caméra) est à la charge de Claude.
 
+**Sans thème** (consigne « thème libre », ou seulement le style) : Claude invente le thème, les personnages et la chute, et choisit la voix dans la banque (`tts.py --liste`). Avant d'écrire, lire les titres et thèmes des épisodes déjà faits (`episodes/*.json` du dépôt) et ne pas en refaire un proche.
+
 Même moteur que `video-3d-absurde` (ses actions, accessoires et décors sont tous disponibles), avec en plus des **mondes** et des **outils de narration**.
 
 **Le format** (tiré de trois vidéos de référence, chacune avec un sujet différent : un laitier magique en ville, un enfant fantôme dans un village, un serpent de mer sur une île) :

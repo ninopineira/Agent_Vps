@@ -17,6 +17,7 @@ Rien ne demande de carte graphique : une minute de vidéo se rend en une à deux
 - **Un narrateur explique au grand public**, comme à un ami curieux qui n'a pas fait d'études scientifiques : clair, concret, sans ton de comptine ni blagues.
 - **Sous-titres automatiques** : trois mots au plus à la fois, très gros, blancs à contour noir, le mot dit en jaune. Le moteur s'en charge.
 - **Au moins 60 s par vidéo** (`video.py rendu` refuse en dessous). Viser 70 à 110 s par partie, soit environ **16 à 26 phrases** (une minute ≈ 150 mots).
+- **Remplir l'image** : chaque scène occupe toute la largeur (x 60 à 1020) et toute la hauteur utile au-dessus des sous-titres (y 300 à 1160), plus la bande y 1420 à 1700 sous les sous-titres. Des schémas grands, pas un petit dessin au milieu du vide. Dès la première phrase d'une scène, son décor ou son cadre est en place (graphique vide, axes, encadrés), et les éléments arrivent ensuite dedans. Sur la planche, aucune zone de plus d'un tiers de l'image ne doit rester vide.
 - **Toujours en mouvement** : ondes qui avancent, particules qui vibrent, flèches qui pulsent, courbes qui se tracent, lente rotation. Une image figée plus d'une seconde fait décrocher le spectateur.
 - **Accroche dans les 3 premières secondes** : une question que tout le monde s'est posée, ou un fait vrai et surprenant (« Votre corps contient assez de fer pour faire un clou »).
 

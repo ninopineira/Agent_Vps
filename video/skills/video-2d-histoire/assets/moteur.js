@@ -124,18 +124,20 @@ const POSES = {
   question: {d: [30, 82, "paume"], g: [30, 82, "paume"], tete: 7, sourcils: 1},
   joie: {d: [150, 176, "paume"], g: [150, 176, "paume"], sourcils: 1},
 };
-const EPAULE = [232, -292], BRAS = 200, AVANT_BRAS = 185;
+const EPAULE = [180, -262], BRAS = 178, AVANT_BRAS = 165;
 function presentateur(p) {
-  const root = E("g", {}, p), arriere = E("g", {}, root);
-  E("path", {d: "M-48 -430 L-48 -300 L48 -300 L48 -430 Z", fill: PEAU, stroke: INK, "stroke-width": 5}, root);
-  E("path", {d: "M-46 -372 Q0 -338 46 -372 L46 -318 L-46 -318 Z", fill: PEAU_OMBRE}, root);
-  E("path", {d: "M-312 80 L-302 -190 Q-298 -262 -238 -290 L-86 -326 Q0 -282 86 -326 L238 -290 Q298 -262 302 -190 L312 80 Z", fill: TSHIRT, stroke: INK, "stroke-width": 5, "stroke-linejoin": "round"}, root);
-  E("path", {d: "M-200 -150 Q-188 -60 -208 60 M192 -130 Q206 -40 196 60 M-46 -210 Q-26 -130 -54 -30 M70 -150 Q84 -80 66 0", stroke: PLI, "stroke-width": 8, fill: "none", "stroke-linecap": "round"}, root);
-  E("path", {d: "M-80 -316 Q0 -272 80 -316", stroke: PLI, "stroke-width": 10, fill: "none", "stroke-linecap": "round"}, root);
-  E("path", {d: "M-86 -326 Q0 -282 86 -326", stroke: INK, "stroke-width": 5, fill: "none", "stroke-linecap": "round"}, root);
+  const root = E("g", {}, p);
+  E("path", {d: "M-40 -430 L-40 -300 L40 -300 L40 -430 Z", fill: PEAU, stroke: INK, "stroke-width": 5}, root);
+  E("path", {d: "M-38 -372 Q0 -342 38 -372 L38 -318 L-38 -318 Z", fill: PEAU_OMBRE}, root);
+  E("path", {d: "M-232 80 L-224 -190 Q-220 -256 -174 -280 L-72 -318 Q0 -280 72 -318 L174 -280 Q220 -256 224 -190 L232 80 Z", fill: TSHIRT, stroke: INK, "stroke-width": 5, "stroke-linejoin": "round"}, root);
+  E("path", {d: "M-150 -130 Q-140 -50 -156 60 M144 -120 Q154 -40 146 60 M-36 -200 Q-20 -130 -42 -30 M54 -150 Q64 -80 50 0", stroke: PLI, "stroke-width": 7, fill: "none", "stroke-linecap": "round"}, root);
+  E("path", {d: "M-66 -308 Q0 -268 66 -308", stroke: PLI, "stroke-width": 9, fill: "none", "stroke-linecap": "round"}, root);
+  E("path", {d: "M-72 -318 Q0 -280 72 -318", stroke: INK, "stroke-width": 5, fill: "none", "stroke-linecap": "round"}, root);
+  // Bras d'un seul trait (épaule, coude, main) devant le t-shirt : contour puis peau, joints arrondis,
+  // puis la manche courte par-dessus.
   const bras = [1, -1].map((s) => {
-    const g = E("g", {}, root), h = E("g", {}, arriere), trait = (c, l, gr = g) => E("path", {stroke: c, "stroke-width": l, fill: "none", "stroke-linecap": "round"}, gr);
-    const b = {s, o1: trait(INK, 96, h), p1: trait(PEAU, 86, h), m1: trait(INK, 124, h), m2: trait(TSHIRT, 114, h), o2: trait(INK, 80), p2: trait(PEAU, 70), coude: E("circle", {r: 35, fill: PEAU}, g), main: E("g", {}, g)};
+    const g = E("g", {}, root), trait = (c, l) => E("path", {stroke: c, "stroke-width": l, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round"}, g);
+    const b = {s, o1: trait(INK, 72), p1: trait(PEAU, 62), m2: E("path", {fill: TSHIRT}, g), m1: trait(INK, 5), main: E("g", {}, g)};
     // deux mains dessinées une fois, l'une ou l'autre visible : paume ouverte, index tendu
     const doigts = (gr, l) => (d) => E("path", {d, stroke: l ? PEAU : INK, "stroke-width": l ? 18 : 28, "stroke-linecap": "round", fill: "none"}, gr);
     b.paume = E("g", {}, b.main); b.index = E("g", {}, b.main);
@@ -153,13 +155,13 @@ function presentateur(p) {
   const tete = E("g", {}, root);
   [-1, 1].forEach((s) => { E("ellipse", {cx: s * 116, cy: 4, rx: 22, ry: 34, fill: PEAU, stroke: INK, "stroke-width": 5}, tete); E("path", {d: `M${s * 110} -12 Q${s * 124} 4 ${s * 110} 22`, stroke: PEAU_OMBRE, "stroke-width": 6, fill: "none"}, tete); });
   E("path", {d: "M-112 -60 C-116 40 -76 138 0 150 C76 138 116 40 112 -60 C110 -150 -110 -150 -112 -60 Z", fill: PEAU, stroke: INK, "stroke-width": 5}, tete);
-  const BOUCLES = [[-114, -18, 22], [-120, -62, 38], [-100, -130, 48], [-42, -170, 60], [28, -178, 62], [92, -142, 52], [122, -70, 38], [118, -18, 20], [0, -152, 114, 60]];
-  const MECHES = ["M-110 -100 Q-70 -62 -24 -92 Q-46 -104 -44 -130 Z", "M-34 -116 Q8 -78 50 -102 Q28 -114 30 -138 Z", "M40 -122 Q82 -94 108 -104 Q96 -122 100 -144 Z"];
-  [0, 1].forEach((passe) => {   // contour d'abord (plus large, foncé), puis la couleur : un seul contour pour l'ensemble
-    BOUCLES.forEach(([cx, cy, rx, ry = rx]) => E("ellipse", {cx, cy, rx: rx + (passe ? 0 : 5), ry: ry + (passe ? 0 : 5), fill: passe ? CHEVEUX : INK}, tete));
-    MECHES.forEach((d) => E("path", {d, fill: passe ? CHEVEUX : INK, stroke: passe ? "none" : INK, "stroke-width": 10, "stroke-linejoin": "round"}, tete));
-  });
-  E("path", {d: "M-104 -150 Q-80 -190 -40 -200 M-2 -222 Q40 -228 80 -196 M110 -150 Q128 -120 130 -86 M-128 -100 Q-132 -70 -126 -44 M-30 -150 Q0 -160 30 -150", stroke: REFLET, "stroke-width": 8, fill: "none", "stroke-linecap": "round"}, tete);
+  // Cheveux bruns, raie au milieu : deux rideaux ondulés qui s'écartent sur le front jusqu'aux tempes,
+  // volume moyen sur le dessus, côtés jusqu'en haut des oreilles, quelques mèches rebelles.
+  E("path", {d: "M-30 -122 Q0 -170 30 -122 Z", fill: PEAU}, tete);   // peau visible sous la raie
+  E("path", {d: "M0 -150 C-10 -118 -34 -118 -56 -100 C-76 -84 -80 -66 -100 -58 C-110 -50 -108 -30 -112 -2 L-130 -8 C-150 -56 -150 -124 -124 -170 C-108 -200 -80 -214 -56 -214 C-40 -234 -16 -238 0 -226 C16 -238 44 -236 58 -216 C84 -216 110 -200 124 -170 C150 -124 150 -56 130 -8 L112 -2 C108 -30 110 -50 100 -58 C80 -66 76 -84 56 -100 C34 -118 10 -118 0 -150 Z", fill: CHEVEUX, stroke: INK, "stroke-width": 5, "stroke-linejoin": "round"}, tete);
+  E("path", {d: "M0 -152 Q-3 -190 2 -226", stroke: INK, "stroke-width": 4, fill: "none", "stroke-linecap": "round"}, tete);
+  E("path", {d: "M-8 -204 Q-44 -198 -72 -162 Q-92 -134 -110 -112 M-10 -166 Q-38 -152 -62 -118 M8 -204 Q46 -198 74 -162 Q94 -134 112 -112 M10 -166 Q40 -152 64 -118", stroke: REFLET, "stroke-width": 7, fill: "none", "stroke-linecap": "round"}, tete);
+  E("path", {d: "M-100 -58 Q-122 -52 -124 -34 M100 -58 Q122 -54 126 -36", stroke: CHEVEUX, "stroke-width": 8, fill: "none", "stroke-linecap": "round"}, tete);
   const sourcils = E("g", {}, tete);
   [-1, 1].forEach((s) => E("path", {d: `M${s * 86} -52 Q${s * 58} -72 ${s * 24} -60`, stroke: CHEVEUX, "stroke-width": 13, fill: "none", "stroke-linecap": "round"}, sourcils));
   const yeux = [-1, 1].map((s) => {
@@ -184,12 +186,13 @@ function presentateur(p) {
     const fb = f + parle * 7 * Math.sin(t * 2.6 + b.s);   // l'avant-bras accompagne la parole
     const C = [S[0] + b.s * Math.sin(a * r) * BRAS, S[1] + Math.cos(a * r) * BRAS];
     const dx = b.s * Math.sin(fb * r), dy = Math.cos(fb * r), M = [C[0] + dx * AVANT_BRAS, C[1] + dy * AVANT_BRAS];
-    const l1 = `M${S[0]} ${S[1]} L${C[0]} ${C[1]}`, l2 = `M${C[0]} ${C[1]} L${M[0]} ${M[1]}`;
-    b.o1.setAttribute("d", l1); b.p1.setAttribute("d", l1); b.o2.setAttribute("d", l2); b.p2.setAttribute("d", l2);
-    const m = `M${S[0]} ${S[1]} L${lerp(S[0], C[0], .55)} ${lerp(S[1], C[1], .55)}`;
-    b.coude.setAttribute("cx", C[0]); b.coude.setAttribute("cy", C[1]);
-    b.m1.setAttribute("d", m); b.m2.setAttribute("d", m);
-    TR(b.main, `translate(${M[0]} ${M[1]}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI - 90}) scale(${b.s} 1)`);
+    const l = `M${S[0]} ${S[1]} L${C[0]} ${C[1]} L${M[0]} ${M[1]}`;
+    b.o1.setAttribute("d", l); b.p1.setAttribute("d", l);
+    // manche courte : trapèze le long du bras, contour sur les côtés et l'ourlet seulement
+    const u = [b.s * Math.sin(a * r), Math.cos(a * r)], n = [-u[1], u[0]], P = (k, w) => `${S[0] + u[0] * k + n[0] * w} ${S[1] + u[1] * k + n[1] * w}`;
+    const manche = `M${P(-34, 0)} Q${P(-34, 44)} ${P(0, 45)} L${P(92, 48)} L${P(92, -48)} L${P(0, -45)} Q${P(-34, -44)} ${P(-34, 0)} Z`;
+    b.m2.setAttribute("d", manche); b.m1.setAttribute("d", manche);
+    TR(b.main, `translate(${M[0] - dx * 12} ${M[1] - dy * 12}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI - 90}) scale(${b.s * .82} .82)`);
   };
   return {root, set(e) {
     // e : {x, y, s, t, o (ouverture de la bouche 0..1), pose: {d, g, tete, regard, sourcils}}

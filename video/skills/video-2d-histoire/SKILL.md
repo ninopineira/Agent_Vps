@@ -148,19 +148,19 @@ HISTOIRE({
 
 ### Le présentateur
 
-Dessiné et animé par le moteur, au-dessus des scènes, de y ≈ 1300 jusqu'en bas. Gestes (`geste` dans une phrase) :
+Le créateur de la chaîne, en illustration (six poses dans `assets/presentateur/`), au-dessus des scènes, de y ≈ 1300 jusqu'en bas. Le moteur passe d'une pose à l'autre en fondu au début de chaque phrase, colle une bouche ouverte ou fermée selon le volume de la voix, fait cligner les yeux et respirer. Gestes (`geste` dans une phrase) :
 
-| Geste | Quand |
-|---|---|
-| `ouvert` | bras ouverts : accueil, conclusion, « de partout » (automatique sur la première phrase) |
-| `explique` | mains devant la poitrine : explication posée |
-| `montre` | index levé vers le schéma : « regardez », un élément qui apparaît |
-| `doigt` | index levé près de l'épaule : un point important, un chiffre |
-| `question` | paumes vers le haut, tête penchée (automatique sur une phrase finie par « ? ») |
-| `joie` | bras levés : une révélation, une fin enthousiaste |
-| `neutre` | bras le long du corps |
+| Geste | Pose | Quand |
+|---|---|---|
+| `salut` | main qui salue | bonjour, au revoir (automatique sur la première phrase) |
+| `ouvert` | bras ouverts | accueil, conclusion, « de partout » |
+| `explique` | mains devant la poitrine | explication posée |
+| `montre`, `doigt` | index levé | « regardez », un élément qui apparaît, un point important, un chiffre |
+| `question` | paumes vers le haut | une question (automatique sur une phrase finie par « ? ») |
+| `joie` | main qui salue | une révélation, une fin enthousiaste |
+| `neutre` | bras le long du corps | une pause |
 
-Sans `geste`, le moteur alterne `explique`, `montre`, `doigt` et `ouvert`. `presentateur: false` dans `HISTOIRE` le retire (rare).
+Sans `geste`, le moteur alterne `explique`, `montre`, `doigt` et `ouvert`. `presentateur: false` dans `HISTOIRE` le retire (rare). Sans `assets/presentateur/pres.json`, le moteur dessine à la place un présentateur vectoriel, avec les mêmes gestes.
 
 ### Zones de l'image
 

@@ -179,6 +179,7 @@ def test_aucun_secret_dans_le_depot():
             "__pycache__",
             ".pytest_cache",
             ".ruff_cache",
+            "videos",  # photos, voix et vidéos de l'utilisateur, ignorées par git (métadonnées C2PA)
         } & set(p.parts):
             if p.suffix in (".db", ".lock"):
                 continue

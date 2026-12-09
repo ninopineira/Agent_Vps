@@ -125,6 +125,7 @@ const POSES = {
   question: {d: [30, 82, "paume"], g: [30, 82, "paume"], tete: 7, sourcils: 1},
   joie: {d: [150, 176, "paume"], g: [150, 176, "paume"], sourcils: 1},
 };
+POSES.salut = POSES.joie;   // geste « salut » : pose dessinée de la joie
 const EPAULE = [178, -252], BRAS = 178, AVANT_BRAS = 165, TRAIT = 3.5;
 function presentateur(p) {
   const root = E("g", {}, p), L = {stroke: INK, "stroke-width": TRAIT, "stroke-linejoin": "round"};
@@ -231,6 +232,40 @@ function presentateur(p) {
     }
   }};
 }
+// Présentateur à partir d'images (window.PRES_IMG, assemblé par video.py depuis assets/presentateur) :
+// une image par pose, fondu enchaîné entre deux poses, bouche fermée / ouverte collée sur le visage selon
+// le volume de la voix, clignements dessinés, légère respiration.
+const POSE_IMAGE = {neutre: "neutre", ouvert: "ouvert", montre: "index", doigt: "index", explique: "explique", question: "question", joie: "salut", salut: "salut"};
+function presentateurImage(p, P) {
+  const [lw, lh] = P.taille, S = .86, X0 = 540 - P.centre_visage[0] * S, Y0 = 1920 - lh * S + 14;
+  const root = E("g", {}, p), corps = E("g", {}, root), images = {};
+  Object.entries(P.poses).forEach(([nom, d]) => {
+    images[nom] = E("image", {href: P.images[nom], x: -d.dx, y: -d.dy, width: lw, height: lh, opacity: 0}, corps);
+  });
+  const B = P.bouche, fermee = E("image", {href: P.images["bouche-fermee"], x: B.x, y: B.y, width: B.l, height: B.h}, corps);
+  const ouverte = E("image", {href: P.images["bouche-ouverte"], x: B.x, y: B.y, width: B.l, height: B.h, opacity: 0}, corps);
+  const paupieres = P.yeux.map(([x, y]) => {
+    const g = E("g", {opacity: 0}, corps);
+    E("ellipse", {cx: x, cy: y, rx: P.oeil[0] / 2 + 3, ry: P.oeil[1] / 2 + 4, fill: P.peau}, g);
+    E("path", {d: `M${x - P.oeil[0] / 2} ${y} Q${x} ${y + 6} ${x + P.oeil[0] / 2} ${y}`, stroke: INK, "stroke-width": 3, fill: "none", "stroke-linecap": "round"}, g);
+    return g;
+  });
+  let dessus = null;
+  return {root, set(e) {
+    const t = e.t, avant = POSE_IMAGE[e.avant] || "neutre", apres = POSE_IMAGE[e.geste] || "neutre";
+    TR(corps, `translate(${X0} ${Y0 + 3 * Math.sin(t * 1.7)}) scale(${S})`);
+    if (dessus !== apres) { corps.insertBefore(images[apres], fermee); dessus = apres; }   // la nouvelle pose passe devant
+    Object.entries(images).forEach(([nom, el]) => el.setAttribute("opacity", nom === apres ? clamp(e.p * 1.6) : nom === avant ? clamp((1 - e.p) * 1.6) : 0));
+    // pendant le fondu, la pose du dessus est à moitié transparente : on décale la bouche avec elle
+    const d = P.poses[e.p < .5 ? avant : apres];
+    // chaque pose est décalée de -dx pour que son visage tombe sur celui de la pose 1 ; sa bouche est en
+    // B + (bx, by) dans sa propre image, donc en B + (bx - dx, by - dy) à l'écran
+    [fermee, ouverte].forEach((el) => { el.setAttribute("x", B.x + d.bx - d.dx); el.setAttribute("y", B.y + d.by - d.dy); });
+    const o = clamp(((e.o || 0) - .08) / .55);
+    ouverte.setAttribute("opacity", o); fermee.setAttribute("opacity", e.parle ? 1 : 0);
+    paupieres.forEach((g) => g.setAttribute("opacity", cligne(t, .4) ? 1 : 0));   // yeux alignés par le décalage du visage
+  }};
+}
 // Mélange de deux poses (p de 0 à 1) ; la forme de la main bascule à mi-chemin.
 function melangePose(A, B, p) {
   const m = (u, v) => [lerp(u[0], v[0], p), lerp(u[1], v[1], p), p < .5 ? u[2] : v[2]], n = (u, v) => lerp(u || 0, v || 0, p);
@@ -292,18 +327,20 @@ V.demarrer = function () {
   DEF.scenes.forEach((sc) => { sc.g = E("g", {}, svg); sc.maj = sc.construire(sc.g, sc); if (typeof sc.maj !== "function") throw new Error("construire doit renvoyer une fonction (lt, t) => {...}"); });
   // Présentateur : au-dessus des scènes, toute la vidéo ; un geste par phrase (choisi ou automatique).
   const AUTO = ["explique", "montre", "doigt", "explique", "ouvert", "montre"];
-  PHRASES.forEach((c) => { c.geste = c.geste || (c.i === 0 ? "ouvert" : /\?\s*$/.test(c.texte) ? "question" : AUTO[c.i % AUTO.length]); });
+  const PRES_IMG = window.PRES_IMG && DEF.presentateur !== false ? window.PRES_IMG : null;
+  PHRASES.forEach((c) => { c.geste = c.geste || (c.i === 0 ? (PRES_IMG ? "salut" : "ouvert") : /\?\s*$/.test(c.texte) ? "question" : AUTO[c.i % AUTO.length]); });
   const BOUCHE = VOIX && Array.isArray(window.BOUCHE) && window.BOUCHE.length === nb ? window.BOUCHE : null;
-  const pres = DEF.presentateur === false ? null : presentateur(svg);
+  const pres = DEF.presentateur === false ? null : PRES_IMG ? presentateurImage(svg, PRES_IMG) : presentateur(svg);
   function presentateurA(t) {
     let k = -1; PHRASES.forEach((c, j) => { if (t >= c.s - .25) k = j; });
-    const avant = k <= 0 ? "neutre" : PHRASES[k - 1].geste, pose = k < 0 ? POSES.neutre : melangePose(POSES[avant], POSES[PHRASES[k].geste], sm(seg(t, PHRASES[k].s - .25, PHRASES[k].s + .3)));
+    const avant = k <= 0 ? "neutre" : PHRASES[k - 1].geste, fondu = k < 0 ? 0 : sm(seg(t, PHRASES[k].s - .25, PHRASES[k].s + .3));
+    const pose = k < 0 ? POSES.neutre : melangePose(POSES[avant], POSES[PHRASES[k].geste], fondu);
     let o = 0, parle = 0;
     if (k >= 0) {
       const c = PHRASES[k], d = t - (c.s + DECALAGE_VOIX);
       if (d >= 0 && d < c.v) { parle = 1; o = BOUCHE ? (BOUCHE[c.i][Math.floor(d * 30)] || 0) : .5 + .5 * Math.sin(d * 19) * Math.sin(d * 7); }
     }
-    pres.set({x: 540, y: 1985, s: .9, t, o, pose, parle});
+    pres.set({x: 540, y: 1985, s: .9, t, o, pose, parle, avant, geste: k < 0 ? "neutre" : PHRASES[k].geste, p: fondu});
   }
   const noir = E("rect", {width: 1080, height: 1920, fill: "#000", opacity: 0}, svg);
   const sub = document.getElementById("sub"), bandeau = document.getElementById("bandeau");

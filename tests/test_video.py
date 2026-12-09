@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import re
 import sqlite3
 import urllib.error
@@ -178,6 +179,13 @@ def test_skill_video_2d():
     for g in (500, 700, 800):
         assert (SKILL / "assets" / "fonts" / f"FiraSans-{g}.woff2").is_file()
     assert "function presentateur" in moteur and "presentateur" in texte
+    poses = json.loads(
+        (SKILL / "assets" / "presentateur" / "pres.json").read_text(encoding="utf-8")
+    )
+    assert set(poses["poses"]) == {"neutre", "ouvert", "index", "explique", "question", "salut"}
+    pres = video.presentateur_images()
+    assert pres.startswith("window.PRES_IMG = ") and "bouche-ouverte" in pres
+    assert "function presentateurImage" in moteur
     assert video.DUREE_MIN == 60
 
 

@@ -157,6 +157,21 @@ def empreinte(texte: str, voix: str, debit: str) -> str:
 
 
 # ------------------------------------------------------------------ page et navigateur
+def presentateur_images() -> str:
+    """window.PRES_IMG si assets/presentateur/pres.json existe : poses et bouches en data: (PNG)."""
+    dossier = ASSETS / "presentateur"
+    if not (dossier / "pres.json").is_file():
+        return ""
+    p = json.loads((dossier / "pres.json").read_text(encoding="utf-8"))
+    noms = [f"pose-{n}" for n in p["poses"]] + ["bouche-fermee", "bouche-ouverte"]
+    p["images"] = {
+        n.removeprefix("pose-"): "data:image/png;base64,"
+        + base64.b64encode((dossier / f"{n}.png").read_bytes()).decode()
+        for n in noms
+    }
+    return f"window.PRES_IMG = {json.dumps(p)};\n"
+
+
 def assembler(partie: Path) -> Path:
     histoire = partie / "histoire.js"
     if not histoire.is_file():
@@ -175,7 +190,7 @@ def assembler(partie: Path) -> Path:
     )  # personnages et décors partagés par les parties d'une série
     morceaux = {
         "/*POLICE*/": "\n".join(polices),
-        "/*MOTEUR*/": (ASSETS / "moteur.js").read_text(encoding="utf-8"),
+        "/*MOTEUR*/": presentateur_images() + (ASSETS / "moteur.js").read_text(encoding="utf-8"),
         "/*COMMUN*/": commun.read_text(encoding="utf-8") if commun.is_file() else "",
         "/*HISTOIRE*/": histoire.read_text(encoding="utf-8"),
     }

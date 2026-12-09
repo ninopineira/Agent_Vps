@@ -98,7 +98,8 @@ PY="$VIDEO_PY_DIR/.venv/bin/python"
 PLAYWRIGHT_BROWSERS_PATH="$NAVIGATEURS" "$VIDEO_PY_DIR/.venv/bin/playwright" install --only-shell chromium
 chown -R root:root "$VIDEO_PY_DIR"
 chmod -R a+rX,go-w "$VIDEO_PY_DIR"
-"$PY" -c "import playwright; print('Playwright', playwright.__version__)"
+# Vérifie l'import utilisé par video.py ; la version vient des métadonnées (le module n'a pas __version__).
+"$PY" -c "import importlib.metadata as m, playwright.sync_api; print('Playwright', m.version('playwright'))"
 
 titre "4. Clé Azure (voix)"
 if [[ -f "$AZURE" ]]; then

@@ -124,7 +124,7 @@ Puis, sur le VPS, après la mise à jour : `sudo bash /tmp/agent-vps-maj/scripts
 
 ## Vidéos 2D à la demande
 
-Skill `video-2d-histoire`, version VPS dans `video/skills/` (`docs/DECISIONS.md`, D27). Ce sont des shorts verticaux en dessin animé 2D, racontés par une voix Azure et sous-titrés mot à mot. Chaque vidéo dure au moins une minute. Une histoire longue devient une série de 2 à 5 parties, toutes faites dans la même tâche. Les vidéos sont en français et à la demande ; la tâche de nuit viendra plus tard.
+Skill `video-2d-histoire`, version VPS dans `video/skills/` (`docs/DECISIONS.md`, D27 et D28). Ce sont des shorts verticaux de vulgarisation scientifique en motion design 2D sobre, racontés par une voix Azure et sous-titrés mot à mot. Chaque vidéo explique un phénomène réel ; les faits sont vérifiés en ligne et leurs sources sont commitées (`episodes/<n°>/sources.md`). Chaque vidéo dure au moins une minute. Un sujet long devient une série de 2 à 5 parties, toutes faites dans la même tâche. Les vidéos sont en français et à la demande ; la tâche de nuit viendra plus tard.
 
 ### La clé Azure (une fois, sur le PC)
 
@@ -153,16 +153,17 @@ Skill `video-2d-histoire`, version VPS dans `video/skills/` (`docs/DECISIONS.md`
      parties_max: 5
      max_tours: 60
      duree_max_min: 120
+     # voix: [...]   facultatif : voix Azure à tour de rôle (8 voix françaises par défaut)
    ```
    puis `sudo systemctl restart agent-executeur agent-controle`.
 
 ### Demander une vidéo
 
-Dans le bot Contrôle, sans Hermes ni bouton à confirmer : `/video`, suivi si tu veux du thème, par exemple `/video une chaussette qui cherche sa jumelle, en 3 parties, voix féminine`. Sans thème, Claude Code choisit l'histoire, les personnages, la voix et le nombre de parties. La tâche part en file d'attente aussitôt.
+Dans le bot Contrôle, sans Hermes ni bouton à confirmer : `/video`, suivi si tu veux du thème, par exemple `/video pourquoi la Lune nous montre toujours la même face, en 2 parties`. Sans thème, Claude Code choisit le sujet et le nombre de parties. La voix change à chaque vidéo : le bot prend la suivante dans `video.voix`, sauf si le thème en demande une autre. La tâche part en file d'attente aussitôt.
 
 Tu peux aussi passer par Hermes (« Fais une vidéo : … ») : il propose une tâche sur le projet `videos`, et tu la lances dans le bot Contrôle.
 
-1. Claude Code (`video.duree_max_min` au plus) travaille dans `/home/codeur/rendus/<n°>/`. Il écrit l'histoire (`partie-1/histoire.js`, `partie-2/…`, `commun.js`), puis fait les voix : seul le texte des phrases part chez Microsoft. Il vérifie les images de contrôle, puis écrit `rendu.json`. Seul le texte est commité (`episodes/<n°>/`, pull request comme d'habitude).
+1. Claude Code (`video.duree_max_min` au plus) travaille dans `/home/codeur/rendus/<n°>/`. Il vérifie les faits (`sources.md`), écrit le texte et les schémas (`partie-1/histoire.js`, `partie-2/…`, `commun.js`), puis fait les voix : seul le texte des phrases part chez Microsoft. Il vérifie les images de contrôle, puis écrit `rendu.json`. Seul le texte est commité (`episodes/<n°>/`, pull request comme d'habitude).
 2. L'exécuteur lance ensuite le **rendu final sans Claude** (`agent-codeur rendre`, priorité basse), environ une à deux minutes par minute de vidéo. Pendant ce temps, les autres tâches attendent.
 3. Le bot Contrôle envoie le résultat, puis une vidéo par partie, dans l'ordre (« partie 1/3 », …). Une vidéo de plus de 48 Mo, limite des bots Telegram, est recompressée. Les originaux restent dans `/home/codeur/rendus/<n°>/partie-<k>/video.mp4`.
 

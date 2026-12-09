@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 CHEMIN_DEFAUT = "/etc/agent-vps/config.yaml"
 
@@ -124,6 +124,22 @@ class Video(_Strict):
     parties_max: int = Field(default=5, ge=1, le=9)  # vidéos d'une même série (une tâche)
     max_tours: int = Field(default=60, ge=1)  # tours de Claude Code pour /video
     duree_max_min: int = Field(default=120, ge=1)  # Claude Code sur un projet vidéo
+    # Voix Azure imposées par /video, à tour de rôle (une vidéo sur deux en voix féminine).
+    voix: list[
+        Annotated[str, StringConstraints(pattern=r"^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$")]
+    ] = Field(
+        default=[
+            "fr-FR-HenriNeural",
+            "fr-FR-VivienneMultilingualNeural",
+            "fr-FR-LucienMultilingualNeural",
+            "fr-FR-DeniseNeural",
+            "fr-FR-JeromeNeural",
+            "fr-FR-JosephineNeural",
+            "fr-FR-RemyMultilingualNeural",
+            "fr-FR-CoralieNeural",
+        ],
+        min_length=1,
+    )
 
 
 class Settings(_Strict):

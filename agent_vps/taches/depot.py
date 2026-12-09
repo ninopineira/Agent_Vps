@@ -167,3 +167,10 @@ def alerte_deja_envoyee(conn: sqlite3.Connection, cle: str, ts: datetime) -> boo
     """Vrai si l'alerte `cle` a déjà été envoyée ; sinon la marque comme envoyée."""
     cur = conn.execute("INSERT OR IGNORE INTO alertes (cle, ts) VALUES (?, ?)", (cle, iso(ts)))
     return cur.rowcount == 0
+
+
+def nombre_taches(conn: sqlite3.Connection, projet: str) -> int:
+    """Tâches déjà créées sur un projet (rotation des voix des vidéos)."""
+    return int(
+        conn.execute("SELECT COUNT(*) FROM taches WHERE projet = ?", (projet,)).fetchone()[0]
+    )

@@ -115,7 +115,8 @@ def consigne_claude(
             '{"skill": "video-2d-histoire", "titre": "<titre>", "parties": <nombre de parties>}. '
             "Sans ce fichier, aucune vidéo n'est rendue.",
             f"- Dans le dépôt, commite seulement le texte : `episodes/{t['id']}/partie-N.js` (copie de "
-            f"chaque histoire.js) et `episodes/{t['id']}/commun.js` s'il existe (jamais de vidéo, "
+            f"chaque histoire.js), `episodes/{t['id']}/sources.md` et `episodes/{t['id']}/commun.js` "
+            "s'il existe (jamais de vidéo, "
             "d'image ni d'audio).",
         ]
     lignes += [

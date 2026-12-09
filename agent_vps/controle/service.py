@@ -267,14 +267,16 @@ class ServiceControle:
         if len(theme) > self.s.taches.consigne_max_caracteres - 300:
             return Reponse("Thème trop long.")
         projet = v.projets[0]
+        voix = v.voix[depot.nombre_taches(self.conn, projet) % len(v.voix)]  # à tour de rôle
         consigne = (
-            f"Fais une vidéo avec la skill {SKILL_VIDEO} : au moins une minute ; si l'histoire le "
-            f"mérite, une série de 2 à {v.parties_max} parties, toutes faites dans cette tâche. "
+            f"Fais une vidéo de vulgarisation scientifique avec la skill {SKILL_VIDEO} : au moins "
+            f"une minute ; si le sujet le mérite, une série de 2 à {v.parties_max} parties, toutes "
+            f"faites dans cette tâche. Voix : {voix} (toutes les parties), sauf si l'utilisateur "
+            "en demande une autre. "
         ) + (
             f"Thème et indications de l'utilisateur : {theme}"
             if theme
-            else "Thème libre : choisis toi-même l'histoire, les personnages, le ton, la voix et le "
-            "nombre de parties."
+            else "Thème libre : choisis toi-même le sujet scientifique et le nombre de parties."
         )
         p = Proposition(
             projet=projet,

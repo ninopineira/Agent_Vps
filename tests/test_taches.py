@@ -241,6 +241,9 @@ def test_commande_video_lance_directement(tmp_path, conn, horloge):
     svc.commande("/video", [])
     t2 = depot.recentes(conn)[0]
     assert "Thème libre" in t2["consigne"] and t2["nouveau"] == 0
+    # Voix à tour de rôle : la liste de config.yaml, une vidéo après l'autre.
+    v = s.video.voix
+    assert f"Voix : {v[0]} " in t["consigne"] and f"Voix : {v[1]} " in t2["consigne"]
     for ancienne in ("/video_ville", "/video_absurde"):
         assert "inconnue" in svc.commande(ancienne, []).texte
 

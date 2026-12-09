@@ -151,6 +151,9 @@ def test_skill_video_2d():
     assert "allowed-tools" not in texte
     for attendu in ("rendu.json", '"parties"', "partie-1", "60 s", "commun.js", "video.py voix"):
         assert attendu in texte, attendu
+    # Vulgarisation scientifique : faits vérifiés et sourcés, style sobre, voix de la consigne.
+    for attendu in ("WebSearch", "sources.md", "Rien d'enfantin", "la voix donnée par la consigne"):
+        assert attendu in texte, attendu
     page = (SKILL / "assets" / "page.html").read_text(encoding="utf-8")
     places = [page.index(m) for m in ("/*POLICE*/", "/*MOTEUR*/", "/*COMMUN*/", "/*HISTOIRE*/")]
     assert places == sorted(places)
@@ -158,6 +161,9 @@ def test_skill_video_2d():
     assert "DECALAGE_VOIX = 0.15" in moteur and "Math.random" not in moteur
     exemple = (SKILL / "assets" / "exemple" / "histoire.js").read_text(encoding="utf-8")
     assert "HISTOIRE({" in exemple and "Math.random" not in exemple
+    assert "visage(" not in exemple and "bulle(" not in exemple, (
+        "l'exemple donne le style : sans visage"
+    )
     assert (SKILL / "assets" / "fonts" / "Montserrat-Black.ttf").is_file()
     assert (SKILL / "assets" / "fonts" / "OFL.txt").is_file()
     assert video.DUREE_MIN == 60

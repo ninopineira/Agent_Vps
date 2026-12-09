@@ -84,6 +84,9 @@ video: null
 #  parties_max: 5
 #  max_tours: 60
 #  duree_max_min: 120
+#  voix: [fr-FR-HenriNeural, fr-FR-VivienneMultilingualNeural, fr-FR-LucienMultilingualNeural,
+#         fr-FR-DeniseNeural, fr-FR-JeromeNeural, fr-FR-JosephineNeural, fr-FR-RemyMultilingualNeural,
+#         fr-FR-CoralieNeural]   # voix Azure imposées par /video, à tour de rôle
 
 # --- Bot Telegram « Contrôle » (confirmations, résultats, budget) --------------------------------------
 controle:

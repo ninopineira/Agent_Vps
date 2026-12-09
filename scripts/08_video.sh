@@ -136,13 +136,13 @@ fi
 
 titre "6. Essai"
 # L'exemple de la skill (Gérard le grille-pain), lancé en tant que codeur avec le même environnement que
-# agent-codeur. Sa dernière scène est allongée pour dépasser 60 s, minimum du rendu.
+# agent-codeur. Sa dernière scène est allongée (~70 s en tout) pour dépasser 60 s, minimum du rendu.
 essai="$RENDUS/essai"
 script="$SKILLS/$SKILL/scripts/video.py"
 c rm -rf "$essai"
 c mkdir -p "$essai/partie-1"
 c cp "$SKILLS/$SKILL/assets/exemple/histoire.js" "$essai/partie-1/histoire.js"
-c sed -i 's/{fin: 1\.6, phrases: \[/{fin: 18, phrases: [/' "$essai/partie-1/histoire.js"
+c sed -i 's/{fin: 1\.6, phrases: \[/{fin: 30, phrases: [/' "$essai/partie-1/histoire.js"
 # La clé Azure est lue par codeur dans le fichier (groupe codeur), jamais passée en argument (visible
 # dans ps).
 lancer() {

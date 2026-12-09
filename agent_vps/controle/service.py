@@ -32,7 +32,7 @@ class Notification:
     texte: str
     boutons: list[list[tuple[str, str]]] = field(default_factory=list)
     editer: int | None = None  # identifiant du message à modifier au lieu d'en envoyer un nouveau
-    video: str | None = None  # fichier MP4 à envoyer après le message (projets vidéo)
+    videos: list[str] = field(default_factory=list)  # MP4 à envoyer après le message, dans l'ordre
 
 
 AIDE = (
@@ -41,8 +41,7 @@ AIDE = (
     "/taches — dernières tâches\n"
     "/tache N — détail d'une tâche\n"
     "/annuler N — annuler (ou arrêter) une tâche\n"
-    "/video_ville [thème] — vidéo 3D racontée, lancée tout de suite\n"
-    "/video_absurde [thème] — vidéo 3D absurde, lancée tout de suite\n"
+    "/video [thème] — vidéo 2D racontée (ou série en parties), lancée tout de suite\n"
     "/budget — dépense API du mois\n"
     "/local on|off — forcer le modèle local pour Hermes\n"
     "/aide — cette aide"
@@ -58,8 +57,7 @@ EMOJI = {
     "reussie": "✅",
     "echouee": "⚠️",
 }
-# Commandes vidéo : nom (avec « _ », seul caractère admis par Telegram, ou « - ») → skill.
-VIDEOS = {"ville": "video-3d-ville", "absurde": "video-3d-absurde"}
+SKILL_VIDEO = "video-2d-histoire"
 
 
 def tronquer(texte: str | None, n: int) -> str:
@@ -110,10 +108,15 @@ class ServiceControle:
             f"Projet : {cible}\n"
             f"Titre : {t['titre']}\n"
             f"Base : {t['branche_base'] or 'branche par défaut'}\n"
-            f"Limites : {t['max_tours']} tours, {self.s.taches.duree_max_min} min\n\n"
+            f"Limites : {t['max_tours']} tours, {self._duree_max(t['projet'])} min\n\n"
             f"Consigne :\n{tronquer(t['consigne'], self.s.controle.limite_consigne)}\n\n"
             f"Expire dans {self.s.taches.expiration_proposition_min} min si tu ne réponds pas."
         )
+
+    def _duree_max(self, projet: str) -> int:
+        """Durée maximale de Claude Code pour ce projet (minutes), comme l'exécuteur."""
+        v = self.s.video
+        return v.duree_max_min if v and projet in v.projets else self.s.taches.duree_max_min
 
     def texte_resultat(self, t: dict[str, Any]) -> str:
         lignes = [f"{EMOJI[t['statut']]} Tâche n°{t['id']} — {t['projet']} : {t['titre']}"]
@@ -173,7 +176,8 @@ class ServiceControle:
                     )
                 )
             elif st in ("reussie", "echouee", "annulee"):
-                res.append(Notification(id_, st, self.texte_resultat(t), video=t.get("video")))
+                videos = [v for v in (t.get("video") or "").splitlines() if v]
+                res.append(Notification(id_, st, self.texte_resultat(t), videos=videos))
             else:  # annulation_demandee : déjà annoncé par la réponse à /annuler
                 depot.marquer_notifie(self.conn, id_, st, None)
         return res
@@ -241,8 +245,8 @@ class ServiceControle:
             return Reponse(self.texte_resultat(t) if t else "Tâche inconnue.")
         if nom == "/annuler" and args and args[0].isdigit():
             return self.annuler(int(args[0]))
-        if nom[:7] in ("/video_", "/video-") and nom[7:] in VIDEOS:
-            return self.video(VIDEOS[nom[7:]], " ".join(args))
+        if nom == "/video":
+            return self.video(" ".join(args))
         if nom == "/budget":
             return Reponse(self.texte_budget())
         if nom == "/local" and args and args[0].lower() in ("on", "off"):
@@ -254,29 +258,32 @@ class ServiceControle:
             return Reponse(f"Mode d'Hermes : {e['mode']} ({e['raison']}).")
         return Reponse("Commande inconnue. /aide")
 
-    def video(self, skill: str, theme: str) -> Reponse:
+    def video(self, theme: str) -> Reponse:
         """Tâche vidéo demandée par l'utilisateur lui-même : créée déjà confirmée (règle 1 respectée)."""
-        if self.s.video is None:
+        v = self.s.video
+        if v is None:
             return Reponse("Vidéos non activées : section video de config.yaml.")
         theme = " ".join(theme.split())
-        if len(theme) > self.s.taches.consigne_max_caracteres - 200:
+        if len(theme) > self.s.taches.consigne_max_caracteres - 300:
             return Reponse("Thème trop long.")
-        projet = self.s.video.projets[0]
-        consigne = f"Fais une vidéo avec la skill {skill}. " + (
+        projet = v.projets[0]
+        consigne = (
+            f"Fais une vidéo avec la skill {SKILL_VIDEO} : au moins une minute ; si l'histoire le "
+            f"mérite, une série de 2 à {v.parties_max} parties, toutes faites dans cette tâche. "
+        ) + (
             f"Thème et indications de l'utilisateur : {theme}"
             if theme
-            else "Thème libre : choisis toi-même l'histoire, les personnages, le ton et la voix."
+            else "Thème libre : choisis toi-même l'histoire, les personnages, le ton, la voix et le "
+            "nombre de parties."
         )
         p = Proposition(
             projet=projet,
-            titre=f"Vidéo {skill.removeprefix('video-3d-')} : {tronquer(theme, 60) or 'thème libre'}",
+            titre=f"Vidéo : {tronquer(theme, 60) or 'thème libre'}",
             consigne=consigne,
             nouveau=depot.projet(self.conn, projet) is None,
         )
         maintenant = self.horloge()
-        t = depot.creer_proposition(
-            self.conn, p, self.s.taches.max_tours_defaut, maintenant, origine="utilisateur"
-        )
+        t = depot.creer_proposition(self.conn, p, v.max_tours, maintenant, origine="utilisateur")
         depot.transition(
             self.conn, t["id"], ("proposee",), "confirmee", confirme_le=iso(maintenant)
         )

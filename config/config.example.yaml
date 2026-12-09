@@ -71,15 +71,19 @@ publication_auto: null
 #  source: public
 #  url: https://<nom>.duckdns.org
 
-# --- Vidéos (skills video-3d-*, scripts/08_video.sh) -----------------------------------------------------
-# Pour un projet listé : Claude Code écrit l'histoire et vérifie les images de contrôle dans
-# rendus/<n° de tâche>/ ; puis l'exécuteur lance le rendu final (agent-codeur rendre, sans Claude, au plus
-# duree_max_rendu_min) et le bot Contrôle t'envoie la vidéo. Les vidéos ne sont jamais commitées.
+# --- Vidéos 2D (skill video-2d-histoire, scripts/08_video.sh) ---------------------------------------------
+# Pour un projet listé : Claude Code (au plus duree_max_min) écrit l'histoire, une ou plusieurs parties, fait
+# les voix et vérifie les images de contrôle dans rendus/<n° de tâche>/ ; puis l'exécuteur lance le rendu
+# final de toutes les parties (agent-codeur rendre, sans Claude, au plus duree_max_rendu_min) et le bot
+# Contrôle t'envoie une vidéo par partie. /video utilise max_tours. Les vidéos ne sont jamais commitées.
 video: null
 #  projets: [videos]
 #  rendus: /home/codeur/rendus
 #  envois: /srv/agent/videos
-#  duree_max_rendu_min: 480
+#  duree_max_rendu_min: 120
+#  parties_max: 5
+#  max_tours: 60
+#  duree_max_min: 120
 
 # --- Bot Telegram « Contrôle » (confirmations, résultats, budget) --------------------------------------
 controle:

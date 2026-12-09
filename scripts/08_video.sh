@@ -1,230 +1,170 @@
 #!/usr/bin/env bash
-# 08 — Vidéos 3D (skills video-3d-ville et video-3d-absurde) sur le VPS. Idempotent, facultatif.
-# Installe Blender pour Linux (archive officielle vérifiée), un Python avec faster-whisper (minutage des
-# mots de la voix MOSS-TTS-Nano, 07_voix.sh), la banque de voix envoyée par deploiement.ps1 -Voix, les
-# skills du dépôt pour codeur, les dossiers de travail, puis MESURE la vitesse de rendu (le VPS n'a pas
-# de carte graphique) pour choisir le moteur. Voir docs/DECISIONS.md, D24.
-# Usage : sudo bash /tmp/agent-vps-maj/scripts/08_video.sh [/tmp/agent-vps-voix.tgz]
+# 08 — Vidéos 2D (skill video-2d-histoire) sur le VPS. Idempotent, facultatif.
+# Retire d'abord l'ancienne chaîne 3D (Blender, MOSS-TTS-Nano, faster-whisper, banque de voix, skills
+# video-3d-*), puis installe un Python avec Playwright (version épinglée) et son Chromium sans écran,
+# la clé Azure (voix), la skill du dépôt pour codeur, les dossiers de travail, et fait un essai complet.
+# Voir docs/DECISIONS.md, D27.
+# Usage : sudo bash /tmp/agent-vps-maj/scripts/08_video.sh
 set -euo pipefail
 ICI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/_commun.sh
 . "$ICI/_commun.sh"
 exiger_root
 SOURCE="$(cd "$ICI/.." && pwd)"
-ARCHIVE_VOIX="${1:-/tmp/agent-vps-voix.tgz}"
 CONF="$ETC_DIR/video.conf"
+AZURE="$ETC_DIR/azure-voix.env"
 CONF_CODEUR="$ETC_DIR/codeur.conf"
 SKILLS="$HOME_CODEUR/.claude/skills"
-VOIX_VALIDE='^[a-z0-9][a-z0-9_-]{0,40}\.(wav|txt)$'
-[[ -d "$SOURCE/video/skills" ]] || erreur "$SOURCE ne contient pas video/skills."
+SKILL="video-2d-histoire"
+[[ -f "$SOURCE/video/skills/$SKILL/SKILL.md" ]] || erreur "$SOURCE ne contient pas video/skills/$SKILL."
 [[ -f "$CONF_CODEUR" ]] || erreur "$CONF_CODEUR absent : lance d'abord 03_claude_code.sh."
 [[ -x "$UV_BIN" ]] || erreur "uv absent : lance d'abord 01_systeme.sh."
-[[ -x /usr/local/bin/voix-nano ]] || erreur "voix-nano absent : lance d'abord 07_voix.sh."
-grep -q 'rendre)' "$LIB_DIR/agent-codeur" || erreur "agent-codeur trop ancien : lance d'abord mise_a_jour.sh."
+grep -q '^alleger()' "$LIB_DIR/agent-codeur" || erreur "agent-codeur trop ancien : lance d'abord mise_a_jour.sh."
 
 c() { sudo -u codeur -H "$@"; }              # commande lancée en tant que codeur
-# Dossier de root (700) : archive de voix et journaux. root n'écrit jamais dans les dossiers de codeur
-# (un lien symbolique posé là pourrait le rediriger) : tout ce qui s'y fait passe par c.
-attente="$(mktemp -d)"
-trap 'rm -rf "$attente"' EXIT
+# root n'écrit jamais dans les dossiers de codeur (un lien symbolique posé là pourrait le rediriger) :
+# tout ce qui s'y fait passe par c.
 
 titre "Ce script va :"
 cat <<EOF
-  1. installer ffmpeg, xvfb et les bibliothèques de Blender (apt) ;
-  2. installer $CONF s'il n'existe pas, puis Blender pour Linux dans /opt (somme SHA-256 vérifiée) ;
-  3. installer un Python avec faster-whisper et son modèle (~0,5 Go) ;
-  4. installer la banque de voix de $ARCHIVE_VOIX (si présente) et les skills video-3d-* pour codeur ;
-  5. créer les dossiers de travail, le lanceur video-blender, et autoriser ffmpeg/ffprobe à Claude Code
-     (après confirmation) ;
-  6. mesurer le rendu final avec les réglages de $CONF (Cycles allégé) ;
-  7. faire un essai complet (voix + images de contrôle) si la banque contient une voix.
+  1. supprimer l'ancienne chaîne 3D si elle est là (après confirmation) : Blender, xvfb, MOSS-TTS-Nano
+     (voix-nano), faster-whisper, banque de voix, skills video-3d-* de codeur ;
+  2. installer ffmpeg et jq (apt), puis $CONF (l'ancien est mis de côté s'il est celui de la 3D) ;
+  3. installer un Python avec Playwright, ses dépendances système (apt) et Chromium sans écran ;
+  4. préparer $AZURE (clé Azure Speech, root:codeur 640) ;
+  5. installer la skill $SKILL pour codeur, les dossiers de travail, et autoriser ffmpeg/ffprobe à
+     Claude Code (après confirmation) ;
+  6. faire un essai : images de l'exemple, puis voix et vidéo complète si la clé Azure est remplie.
 EOF
 confirmer "Continuer ?" || exit 1
 
-titre "1. Paquets"
-apt-get install -y --no-install-recommends ffmpeg jq xz-utils xvfb xauth time \
-  libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 libegl1 \
-  libgl1-mesa-dri libglx-mesa0
+titre "1. Ancienne chaîne 3D"
+anciens=()
+for f in /opt/blender /opt/blender-* /usr/local/bin/video-blender /var/cache/agent-vps-video \
+         /opt/moss-tts-nano /usr/local/bin/voix-nano "$ETC_DIR/voix.conf" /usr/local/share/agent-vps/voix \
+         /opt/agent-vps-video/whisper-small; do
+  if [[ -e "$f" || -L "$f" ]]; then anciens+=("$f"); fi
+done
+skills3d=()
+for d in "$SKILLS"/video-3d-*; do
+  if [[ -d "$d" ]]; then skills3d+=("$(basename "$d")"); fi
+done
+xvfb=0
+if dpkg -s xvfb >/dev/null 2>&1; then xvfb=1; fi
+if (( ${#anciens[@]} + ${#skills3d[@]} + xvfb == 0 )); then
+  echo "Rien à retirer."
+else
+  for f in "${anciens[@]}"; do echo "  $f"; done
+  for nom in "${skills3d[@]}"; do echo "  skill de codeur : $nom"; done
+  if (( xvfb )); then echo "  paquet xvfb (écran virtuel de Blender)"; fi
+  if confirmer "Supprimer définitivement ces éléments de la chaîne 3D ?"; then
+    for f in "${anciens[@]}"; do
+      # L'ancien Python des skills (faster-whisper) occupait le même dossier que le nouveau : refait à neuf.
+      if [[ "$f" == /opt/agent-vps-video/whisper-small ]]; then f=/opt/agent-vps-video; fi
+      rm -rf "$f"
+      echo "Supprimé : $f"
+    done
+    for nom in "${skills3d[@]}"; do
+      c rm -rf "${SKILLS:?}/$nom"
+      echo "Skill supprimée : $nom"
+    done
+    if (( xvfb )); then apt-get purge -y xvfb; fi
+    echo "Les dossiers de travail des anciennes vidéos (/home/codeur/rendus/<n°>) sont gardés."
+  fi
+fi
 
-titre "2. Configuration et Blender"
+titre "2. Paquets et configuration"
+apt-get install -y --no-install-recommends ffmpeg jq time
+if [[ -f "$CONF" ]] && grep -q '^BLENDER_VERSION=' "$CONF"; then
+  mv "$CONF" "$CONF.avant-2d"
+  echo "Ancien $CONF (3D) mis de côté : $CONF.avant-2d"
+fi
 if [[ -f "$CONF" ]]; then
   echo "$CONF existe déjà : conservé."
 else
   install -o root -g root -m 644 "$SOURCE/config/video.conf.example" "$CONF"
 fi
-# Réglages ajoutés depuis la première installation : repris de l'exemple s'ils manquent (rien n'est écrasé).
-for cle in VIDEO_ECHELLE VIDEO_ECHANTILLONS VIDEO_PAS; do
-  if ! grep -q "^$cle=" "$CONF"; then
-    grep "^$cle=" "$SOURCE/config/video.conf.example" >> "$CONF"
-    echo "$CONF : $(grep "^$cle=" "$CONF") ajouté."
-  fi
-done
 # shellcheck source=/dev/null
 . "$CONF"
-: "${BLENDER_VERSION:?}" "${BLENDER_DIR:?}" "${VIDEO_PY_DIR:?}" "${VIDEO_WHISPER:?}" "${VIDEO_WHISPER_DEPOT:?}"
-: "${VIDEO_VOIX_DIR:?}" "${RENDUS:?}" "${VIDEO_FILS:?}" "${VIDEO_NICE:?}"
-: "${VIDEO_ECHELLE:?}" "${VIDEO_ECHANTILLONS:?}" "${VIDEO_PAS:?}"
-cible="/opt/blender-$BLENDER_VERSION"
-if [[ -x "$cible/blender" ]]; then
-  echo "Blender $BLENDER_VERSION : déjà présent."
-else
-  serie="${BLENDER_VERSION%.*}"                              # 5.3.0 -> 5.3
-  base="https://download.blender.org/release/Blender$serie"
-  fichier="blender-$BLENDER_VERSION-linux-x64.tar.xz"
-  cache="/var/cache/agent-vps-video"
-  install -d -m 755 "$cache"
-  curl -fL --retry 3 -o "$cache/$fichier" "$base/$fichier"
-  curl -fL --retry 3 -o "$cache/blender.sha256" "$base/blender-$BLENDER_VERSION.sha256"
-  grep -E "[[:space:]]$fichier\$" "$cache/blender.sha256" > "$cache/attendu.sha256" \
-    || erreur "somme de $fichier absente de blender-$BLENDER_VERSION.sha256"
-  (cd "$cache" && sha256sum -c attendu.sha256) || erreur "somme SHA-256 incorrecte : archive refusée."
-  rm -rf "$cible.tmp"
-  install -d -m 755 "$cible.tmp"
-  tar -xJf "$cache/$fichier" -C "$cible.tmp" --strip-components=1 --no-same-owner
-  mv "$cible.tmp" "$cible"
-  rm -f "$cache/$fichier"
-fi
-chown -R root:root "$cible"
-chmod -R a+rX,go-w "$cible"
-ln -sfn "$cible" "$BLENDER_DIR"
-"$BLENDER_DIR/blender" --version | head -n1
-install -o root -g root -m 755 "$SOURCE/video/video-blender" /usr/local/bin/video-blender
+: "${PLAYWRIGHT_VERSION:?}" "${VIDEO_PY_DIR:?}" "${NAVIGATEURS:?}" "${RENDUS:?}" "${VIDEO_FILS:?}"
+: "${VIDEO_NICE:?}" "${TELEGRAM_MAX_MO:?}"
 
-titre "3. Python des skills (faster-whisper)"
+titre "3. Python, Playwright et Chromium sans écran"
 PY="$VIDEO_PY_DIR/.venv/bin/python"
 [[ -x "$PY" ]] || "$UV_BIN" venv --quiet --python 3.12 "$VIDEO_PY_DIR/.venv"
-"$UV_BIN" pip install --python "$PY" faster-whisper huggingface_hub
-"$PY" - "$VIDEO_WHISPER_DEPOT" "$VIDEO_WHISPER" <<'EOF'
-import sys
-from huggingface_hub import snapshot_download
-
-snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])
-print(f"{sys.argv[1]} : présent dans {sys.argv[2]}.")
-EOF
+"$UV_BIN" pip install --python "$PY" "playwright==$PLAYWRIGHT_VERSION"
+# Bibliothèques système de Chromium (apt), puis le navigateur sans écran seul (pas de Chrome complet).
+"$VIDEO_PY_DIR/.venv/bin/playwright" install-deps chromium
+PLAYWRIGHT_BROWSERS_PATH="$NAVIGATEURS" "$VIDEO_PY_DIR/.venv/bin/playwright" install --only-shell chromium
 chown -R root:root "$VIDEO_PY_DIR"
 chmod -R a+rX,go-w "$VIDEO_PY_DIR"
+"$PY" -c "import playwright; print('Playwright', playwright.__version__)"
 
-titre "4. Banque de voix et skills"
-install -d -o root -g root -m 755 "$VIDEO_VOIX_DIR"
-if [[ -f "$ARCHIVE_VOIX" ]]; then
-  install -d -m 700 "$attente/voix"
-  tar -xzf "$ARCHIVE_VOIX" -C "$attente/voix" --no-same-owner --no-same-permissions
-  speciaux="$(find "$attente/voix" -mindepth 1 ! -type f)"
-  [[ -z "$speciaux" ]] || erreur "dossiers, liens ou fichiers spéciaux refusés dans l'archive :"$'\n'"$speciaux"
-  for f in "$attente"/voix/*; do
-    [[ "$(basename "$f")" =~ $VOIX_VALIDE ]] || erreur "nom refusé dans la banque : $(basename "$f")"
-  done
-  install -o root -g root -m 644 "$attente"/voix/* "$VIDEO_VOIX_DIR/"
-  rm -f "$ARCHIVE_VOIX"
-  echo "Voix installées."
+titre "4. Clé Azure (voix)"
+if [[ -f "$AZURE" ]]; then
+  echo "$AZURE existe déjà : conservé."
 else
-  echo "Pas d'archive $ARCHIVE_VOIX : banque inchangée (envoie-la avec pc/deploiement.ps1 -Voix)."
+  install -o root -g codeur -m 640 "$SOURCE/config/azure-voix.env.example" "$AZURE"
+  echo "$AZURE créé (vide)."
 fi
-echo "Banque $VIDEO_VOIX_DIR :"
-find "$VIDEO_VOIX_DIR" -maxdepth 1 -type f -printf '  %f\n' | sort
-# Skills du dépôt (version VPS), écrits EN TANT QUE codeur, comme 06_skills.sh. Ils remplacent ceux du
-# même nom ; les autres skills de codeur sont gardés.
+chown root:codeur "$AZURE"
+chmod 640 "$AZURE"
+if [[ -z "$(lire_valeur "$AZURE" AZURE_SPEECH_KEY)" || -z "$(lire_valeur "$AZURE" AZURE_SPEECH_REGION)" ]]; then
+  attention "Clé Azure vide : remplis $AZURE (sudo nano $AZURE), puis relance ce script pour l'essai complet."
+fi
+
+titre "5. Skill, dossiers, droits de Claude Code"
+# Skill du dépôt, écrite EN TANT QUE codeur, comme 06_skills.sh. Elle remplace celle du même nom ;
+# les autres skills de codeur sont gardées.
 c mkdir -p "$SKILLS"
 c chmod 700 "$HOME_CODEUR/.claude"
-for d in "$SOURCE"/video/skills/*/; do
-  nom="$(basename "$d")"
-  [[ "$nom" =~ ^video-[a-z0-9-]{1,40}$ && -f "$d/SKILL.md" ]] || erreur "skill invalide : $nom"
-  c rm -rf "${SKILLS:?}/$nom"
-  c tar -xf - -C "$SKILLS" --no-same-owner < <(tar -C "$SOURCE/video/skills" -cf - "$nom")
-  echo "Skill installé : $nom"
-done
+c rm -rf "${SKILLS:?}/$SKILL"
+c tar -xf - -C "$SKILLS" --no-same-owner < <(tar -C "$SOURCE/video/skills" -cf - "$SKILL")
 c chmod -R u+rwX,go-rwx "$SKILLS"
-
-titre "5. Dossiers, droits de Claude Code"
+echo "Skill installée : $SKILL"
 [[ ! -L "$RENDUS" ]] || erreur "$RENDUS est un lien symbolique : refusé."
 dossier "$RENDUS" codeur agent 2750          # un sous-dossier par tâche, lisible par l'exécuteur
 dossier "$SRV_AGENT/videos" agent agent 750  # copies en attente d'envoi par le bot Contrôle
 if grep -qE '^OUTILS="[^"]*Bash\(ffprobe \*\)' "$CONF_CODEUR"; then
   echo "ffmpeg et ffprobe déjà autorisés à Claude Code."
-elif confirmer "Autoriser Bash(ffmpeg *) et Bash(ffprobe *) à Claude Code (planche des images de contrôle) ?"; then
+elif confirmer "Autoriser Bash(ffmpeg *) et Bash(ffprobe *) à Claude Code (contrôle des vidéos) ?"; then
   cp -p "$CONF_CODEUR" "$CONF_CODEUR.avant-video"
   sed -i 's/^OUTILS="/OUTILS="Bash(ffmpeg *),Bash(ffprobe *),/' "$CONF_CODEUR"
   echo "Ajouté (ancienne version : $CONF_CODEUR.avant-video)."
 fi
 
-titre "6. Mesure du rendu"
-# Premier plan de l'exemple de video-3d-ville (port, foule) : 24 images avec les réglages du rendu final
-# (moteur, échelle, échantillons, pas de $CONF), construction de la scène comprise. Lancé en tant que
-# codeur, comme le vrai rendu. Eevee sur processeur, mesuré une fois : 170 s par image, contre 70 s pour
-# Cycles en pleine qualité (docs/DECISIONS.md, D24).
-mesure="$RENDUS/mesure"
-c rm -rf "$mesure"
-c mkdir -p "$mesure/images"
-c "$PY" - "$SKILLS/video-3d-ville/assets/story.example.json" "$mesure/timing.json" <<'PY'
-import json
-import sys
-
-n = len(json.load(open(sys.argv[1], encoding="utf-8"))["shots"])
-plan = {"frames": 24, "words": [], "start": 0.0, "dur": 0.6}
-json.dump({"fps": 30, "lead": 0.15, "total": 0.8, "shots": [plan] * n}, open(sys.argv[2], "w"))
-PY
-journal="$attente/mesure.log"
-echo "--- $VIDEO_MOTEUR, échelle $VIDEO_ECHELLE %, $VIDEO_ECHANTILLONS échantillons, une image sur $VIDEO_PAS (30 min au plus)"
-debut=$(date +%s)
-# timeout juste devant Blender (devant xvfb-run, il ne tuerait que ce script, qui attend Blender).
-xvfb=()
-[[ "$VIDEO_XVFB" == 1 ]] && xvfb=(xvfb-run -a -s "-screen 0 1280x1024x24")
-if c /usr/bin/time -f "    mémoire maximale : %M Ko" nice -n "$VIDEO_NICE" \
-    "${xvfb[@]}" timeout -k 30 1800 "$BLENDER_DIR/blender" -b --factory-startup \
-    -P "$SKILLS/video-3d-ville/scripts/scene3d.py" -- \
-    --story "$SKILLS/video-3d-ville/assets/story.example.json" --timing "$mesure/timing.json" \
-    --out "$mesure/images" --out-stills "$mesure/images" --only 0 --engine "$VIDEO_MOTEUR" \
-    --threads "$VIDEO_FILS" --scale "$VIDEO_ECHELLE" --samples "$VIDEO_ECHANTILLONS" --step "$VIDEO_PAS" \
-    > "$journal" 2>&1 \
-  && [[ "$(c find "$mesure/images/00" -name '*.jpg' | wc -l)" -eq 24 ]]; then
-  fin=$(date +%s)
-  cs=$(( (fin - debut) * 100 / 24 ))      # centièmes de seconde par image de la vidéo
-  printf '    %s s par image de la vidéo (24 images en %s s)\n' "$(( cs / 100 )).$(( cs % 100 ))" "$(( fin - debut ))"
-  grep -h "mémoire maximale" "$journal" || true
-  printf '    Rendu final estimé (30 i/s) : 30 s de vidéo ≈ %s min ; 90 s ≈ %s min\n' \
-    "$(( cs * 900 / 100 / 60 ))" "$(( cs * 2700 / 100 / 60 ))"
-  # Image de contrôle agrandie comme au montage : à rapatrier pour juger la netteté.
-  c ffmpeg -v error -y -i "$mesure/images/00/0011.jpg" -vf scale=1080:1920:flags=lanczos /tmp/video-mesure.jpg \
-    && echo "    Image de contrôle (1080x1920, agrandie comme au montage) : /tmp/video-mesure.jpg"
+titre "6. Essai"
+# L'exemple de la skill (Gérard le grille-pain), lancé en tant que codeur avec le même environnement que
+# agent-codeur. Sa dernière scène est allongée pour dépasser 60 s, minimum du rendu.
+essai="$RENDUS/essai"
+script="$SKILLS/$SKILL/scripts/video.py"
+c rm -rf "$essai"
+c mkdir -p "$essai/partie-1"
+c cp "$SKILLS/$SKILL/assets/exemple/histoire.js" "$essai/partie-1/histoire.js"
+c sed -i 's/{fin: 1\.6, phrases: \[/{fin: 18, phrases: [/' "$essai/partie-1/histoire.js"
+# La clé Azure est lue par codeur dans le fichier (groupe codeur), jamais passée en argument (visible
+# dans ps).
+lancer() {
+  # shellcheck disable=SC2016  # variables développées par le bash de codeur
+  c env VIDEO_PY="$PY" PLAYWRIGHT_BROWSERS_PATH="$NAVIGATEURS" VIDEO_FILS="$VIDEO_FILS" bash -c \
+    'set -a; . "$0"; set +a; exec /usr/bin/time -f "    durée : %e s — mémoire maximale : %M Ko" nice -n "$1" python3 "$2" "${@:3}"' \
+    "$AZURE" "$VIDEO_NICE" "$script" "$@"
+}
+if lancer images "$essai/partie-1"; then
+  c cat "$essai/partie-1/planche.jpg" > /tmp/video-essai-planche.jpg
+  echo "Images de contrôle (sans voix) : /tmp/video-essai-planche.jpg"
 else
-  attention "Mesure en échec. Fin du journal :"
-  tail -n 8 "$journal" | sed 's/^/    /'
+  erreur "l'essai des images a échoué (message ci-dessus)."
 fi
-echo "Réglages dans $CONF (VIDEO_ECHELLE, VIDEO_ECHANTILLONS, VIDEO_PAS) ; relancer ce script pour remesurer."
-c rm -rf "$mesure/images"
-
-titre "7. Essai complet (voix + images de contrôle)"
-premiere="$(find "$VIDEO_VOIX_DIR" -maxdepth 1 -name '*.wav' -printf '%f\n' | sort | head -n1)"
-if [[ -z "$premiere" ]]; then
-  attention "Banque de voix vide : essai sauté. Envoie des voix (deploiement.ps1 -Voix), puis relance ce script."
-else
-  voix="${premiere%.wav}"
-  essai="$RENDUS/essai"
-  c rm -rf "$essai"
-  c mkdir -p "$essai"
-  # Les deux premiers plans de l'exemple, avec la première voix de la banque.
-  c "$PY" - "$SKILLS/video-3d-ville/assets/story.example.json" "$essai/story.json" "$voix" <<'EOF'
-import json
-import sys
-
-story = json.load(open(sys.argv[1], encoding="utf-8"))
-story.update(voice=sys.argv[3], shots=story["shots"][:2])
-json.dump(story, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-EOF
-  # Relu (le moteur vient peut-être de changer) ; mêmes variables que agent-codeur (env_video).
-  # shellcheck source=/dev/null
-  . "$CONF"
-  if c env VIDEO_PY="$PY" BLENDER=/usr/local/bin/video-blender VOIX_NANO=/usr/local/bin/voix-nano \
-      VIDEO_WHISPER="$VIDEO_WHISPER" VIDEO_VOIX_DIR="$VIDEO_VOIX_DIR" VIDEO_MOTEUR="$VIDEO_MOTEUR" \
-      VIDEO_FILS="$VIDEO_FILS" /usr/bin/time -f "Durée : %e s — mémoire maximale : %M Ko" \
-      python3 "$SKILLS/video-3d-ville/scripts/make.py" story.json --dir "$essai" --stills; then
-    jq -r '.shots[] | "  \(.dur) s : " + ([.words[] | "\(.[0])@\(.[1])"] | join(" "))' "$essai/voice/timing.json"
-    c cp "$essai/voice/00.wav" /tmp/video-essai-voix.wav
-    c ffmpeg -v error -y -i "$essai/stills/s00.jpg" -vf scale=360:-1 /tmp/video-essai-image.jpg
-    echo "Essai réussi : /tmp/video-essai-voix.wav et /tmp/video-essai-image.jpg (voix : $voix)."
+if [[ -n "$(lire_valeur "$AZURE" AZURE_SPEECH_KEY)" ]]; then
+  if lancer voix "$essai/partie-1" && lancer rendu "$essai/partie-1"; then
+    c cat "$essai/partie-1/video.mp4" > /tmp/video-essai.mp4
+    echo "Vidéo d'essai : /tmp/video-essai.mp4"
   else
-    attention "L'essai a échoué (message ci-dessus)."
+    attention "L'essai de la voix ou du rendu a échoué (message ci-dessus)."
   fi
+else
+  echo "Clé Azure vide : voix et vidéo d'essai sautées."
 fi
 
 titre "Suite"
@@ -234,7 +174,11 @@ cat <<EOF
          projets: [videos]
          rendus: $RENDUS
          envois: $SRV_AGENT/videos
-         duree_max_rendu_min: 480
+         duree_max_rendu_min: 120
+         parties_max: 5
+         max_tours: 60
+         duree_max_min: 120
      puis : sudo systemctl restart agent-executeur agent-controle
-  2. Demande une vidéo à Hermes (projet « videos »), confirme dans le bot Contrôle.
+  2. Dans le bot Contrôle : /video (thème libre) ou /video <thème>.
+  3. Pour regarder l'essai sur ton PC : scp <toi>@<IP>:/tmp/video-essai.mp4 .
 EOF

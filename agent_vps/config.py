@@ -120,7 +120,10 @@ class Video(_Strict):
         "/home/codeur/rendus"
     )  # dossiers de travail <n° de tâche>/ (codeur:agent 2750)
     envois: Path = Path("/srv/agent/videos")  # vidéos en attente d'envoi Telegram (agent)
-    duree_max_rendu_min: int = Field(default=480, ge=1)
+    duree_max_rendu_min: int = Field(default=120, ge=1)  # rendu de toutes les parties
+    parties_max: int = Field(default=5, ge=1, le=9)  # vidéos d'une même série (une tâche)
+    max_tours: int = Field(default=60, ge=1)  # tours de Claude Code pour /video
+    duree_max_min: int = Field(default=120, ge=1)  # Claude Code sur un projet vidéo
 
 
 class Settings(_Strict):

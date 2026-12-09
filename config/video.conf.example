@@ -1,40 +1,19 @@
-# /etc/agent-vps/video.conf — rendu des vidéos 3D (root:root 644), lu par 08_video.sh, agent-codeur et
-# video-blender. Aucun secret ici.
+# /etc/agent-vps/video.conf — vidéos 2D (root:root 644), lu par 08_video.sh et agent-codeur. Aucun secret
+# ici (clé Azure : /etc/agent-vps/azure-voix.env).
 # shellcheck shell=bash disable=SC2034
 
-# Blender pour Linux (archive officielle, somme SHA-256 vérifiée), même version que sur le PC.
-BLENDER_VERSION="5.3.0"
-BLENDER_DIR="/opt/blender"
-
-# Python des skills (faster-whisper : minutage des mots de la voix MOSS-TTS-Nano) et modèle Whisper.
+# Python des skills vidéo (Playwright, version épinglée) et Chromium sans écran qu'il pilote.
+PLAYWRIGHT_VERSION="1.65.3"
 VIDEO_PY_DIR="/opt/agent-vps-video"
-VIDEO_WHISPER="/opt/agent-vps-video/whisper-small"
-VIDEO_WHISPER_DEPOT="Systran/faster-whisper-small"
-
-# Banque de voix (extraits <nom>.wav + <nom>.txt préparés sur le PC, envoyés par deploiement.ps1 -Voix).
-VIDEO_VOIX_DIR="/usr/local/share/agent-vps/voix"
+NAVIGATEURS="/opt/agent-vps-video/navigateurs"
 
 # Dossiers de travail des vidéos, un par tâche (codeur:agent 2750). Même valeur que video.rendus
 # dans /etc/agent-vps/config.yaml.
 RENDUS="/home/codeur/rendus"
 
-# Moteur de rendu (le VPS n'a pas de carte graphique) :
-#   cycles : calcul sur processeur, fiable sans écran (70 s par image en pleine qualité, mesuré) ;
-#   eevee  : émulé par le processeur (Mesa llvmpipe) : 170 s par image, mesuré, à éviter ;
-#            VIDEO_XVFB=1 le lance dans un écran virtuel.
-VIDEO_MOTEUR="cycles"
-VIDEO_XVFB=0
-# Allègement du rendu final, environ 24 fois moins de calcul qu'en pleine qualité :
-#   VIDEO_ECHELLE      % de 1080x1920 rendu, puis image agrandie par ffmpeg (lanczos) au montage ;
-#   VIDEO_ECHANTILLONS échantillons Cycles (débruitage activé) ;
-#   VIDEO_PAS          une image rendue sur VIDEO_PAS, les autres recopiées (2 : 15 i/s affichées à 30).
-# Pleine qualité : 100, 24, 1.
-VIDEO_ECHELLE=50
-VIDEO_ECHANTILLONS=8
-VIDEO_PAS=2
-# Processeurs pour Blender, Whisper et ffmpeg (le VPS en a 6 : en laisser pour le trading et Hermes),
-# et priorité basse (nice) pour le rendu final.
-VIDEO_FILS=5
+# Processeurs pour l'encodage (le VPS en a 6 : en laisser pour le trading et Hermes) et priorité basse
+# (nice) pour le rendu final.
+VIDEO_FILS=4
 VIDEO_NICE=10
 
 # Taille maximale d'une vidéo envoyée par un bot Telegram (50 Mo) : au-delà, copie recompressée.

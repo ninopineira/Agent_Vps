@@ -16,10 +16,6 @@
   Seulement ceux-là (noms des dossiers sous ~\.claude\skills et ~\.claude\plugins).
   Les skills vidéo (video\skills du dépôt) ne sont jamais pris sur le PC : 08_video.sh installe
   leur version VPS depuis l'archive du dépôt.
-.EXAMPLE
-  .\pc\deploiement.ps1 -Hote 203.0.113.10 -Utilisateur ninop -Voix
-  Envoie AUSSI la banque de voix (voix\banque\*.wav et *.txt) dans /tmp/agent-vps-voix.tgz ;
-  scripts/08_video.sh l'installe.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Hote,
@@ -29,8 +25,7 @@ param(
     [string[]]$Skills = @(),
     [string[]]$Plugins = @(),
     [switch]$TousLesSkills,
-    [switch]$TousLesPlugins,
-    [switch]$Voix
+    [switch]$TousLesPlugins
 )
 $ErrorActionPreference = "Stop"
 $Racine = Resolve-Path (Join-Path $PSScriptRoot "..")
@@ -110,7 +105,7 @@ if ($TousLesSkills -or $TousLesPlugins -or $Skills.Count -or $Plugins.Count) {
     New-Item -ItemType Directory $attente | Out-Null
 
     $dispo = Get-SkillsDuPc
-    # Version VPS dans le dépôt (voix locale, Linux) : la version Windows du PC ne doit pas l'écraser.
+    # Version VPS dans le dépôt : une version du PC du même nom ne doit pas l'écraser.
     $duDepot = @(Get-ChildItem (Join-Path $Racine "video\skills") -Directory | ForEach-Object { $_.Name })
     $choix = if ($TousLesSkills) { @($dispo.Keys) } else { $Skills }
     $ecartes = @($choix | Where-Object { $duDepot -contains $_ })
@@ -155,35 +150,6 @@ if ($TousLesSkills -or $TousLesPlugins -or $Skills.Count -or $Plugins.Count) {
     $extensions = $true
 }
 
-# ------------------------------------------------------------- banque de voix (facultatif)
-# Extraits de référence pour MOSS-TTS-Nano (voix\banque\LISEZMOI.md) : jamais dans git.
-if ($Voix) {
-    $banque = Join-Path $Racine "voix\banque"
-    $fichiers = @(Get-ChildItem $banque -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Extension -in ".wav", ".txt" })
-    foreach ($f in $fichiers) {
-        if ($f.Name -cnotmatch '^[a-z0-9][a-z0-9_-]{0,40}\.(wav|txt)$') {
-            throw "nom refusé dans la banque (minuscules, chiffres, - et _) : $($f.Name)"
-        }
-        # Une voix = <nom>.wav + <nom>.txt (description lue par Claude) : un essai non renommé
-        # (conteur-grave-1000.wav à côté de conteur-grave.txt) serait sinon une voix sans description.
-        $jumeau = Join-Path $banque ($f.BaseName + $(if ($f.Extension -eq ".wav") { ".txt" } else { ".wav" }))
-        if (-not (Test-Path $jumeau)) {
-            throw "$($f.Name) sans $(Split-Path $jumeau -Leaf) dans la banque (une voix = <nom>.wav + <nom>.txt)"
-        }
-    }
-    if (-not @($fichiers | Where-Object { $_.Extension -eq ".wav" }).Count) {
-        throw "aucune voix (.wav) dans $banque"
-    }
-    Write-Host "==> Banque de voix : $(@($fichiers | Where-Object { $_.Extension -eq '.wav' } | ForEach-Object { $_.BaseName }) -join ', ')" -ForegroundColor Cyan
-    $archiveVoix = Join-Path $env:TEMP "agent-vps-voix.tgz"
-    tar -czf $archiveVoix -C $banque @($fichiers | ForEach-Object { $_.Name })
-    if ($LASTEXITCODE -ne 0) { throw "tar a échoué (voix)." }
-    scp $archiveVoix "${Utilisateur}@${Hote}:/tmp/agent-vps-voix.tgz"
-    if ($LASTEXITCODE -ne 0) { throw "scp a échoué (voix)." }
-    Remove-Item $archiveVoix
-}
-
 Write-Host ""
 Write-Host "Copie terminée. Sur le VPS (relis d'abord ce que fait chaque script) :" -ForegroundColor Green
 Write-Host "  cd /tmp && sudo rm -rf /tmp/agent-vps-maj && mkdir /tmp/agent-vps-maj && tar -xzf /tmp/agent-vps.tgz -C /tmp/agent-vps-maj"
@@ -200,4 +166,4 @@ if ($Premiere) {
 if ($extensions) {
     Write-Host "  sudo bash /tmp/agent-vps-maj/scripts/06_skills.sh      # skills et plugins de codeur"
 }
-Write-Host "  sudo bash /tmp/agent-vps-maj/scripts/08_video.sh       # vidéos : skills, voix, Blender (si besoin)"
+Write-Host "  sudo bash /tmp/agent-vps-maj/scripts/08_video.sh       # vidéos 2D : skill, Playwright, retrait de la 3D (si besoin)"

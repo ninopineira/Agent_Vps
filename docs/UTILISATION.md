@@ -26,7 +26,7 @@ Sans réponse, elle expire au bout de 30 minutes. Une fois la tâche lancée, tu
 | `/taches` | dernières tâches |
 | `/tache 4` | détail de la tâche 4 |
 | `/annuler 4` | refuse (proposée), annule (en attente) ou arrête Claude Code (en cours) |
-| `/video_ville [thème]`, `/video_absurde [thème]` | vidéo 3D lancée tout de suite, sans passer par Hermes (voir « Vidéos 3D à la demande ») |
+| `/video [thème]` | vidéo 2D (ou série en plusieurs parties) lancée tout de suite, sans passer par Hermes (voir « Vidéos 2D à la demande ») |
 | `/budget` | dépense API du mois, mode actuel d'Hermes |
 | `/local on` / `/local off` | forcer le modèle local pour Hermes, ou revenir à l'API |
 | `/aide` | aide |
@@ -122,70 +122,49 @@ Puis, sur le VPS, après la mise à jour : `sudo bash /tmp/agent-vps-maj/scripts
 - **Non copiable** : `typescript-lsp`, qui n'a pas de fichiers propres (il est décrit par sa marketplace) et demanderait en plus l'outil `LSP` et le serveur de langage.
 - **Skills propres à un projet** : mets-les dans le dépôt, sous `.claude/skills/<nom>/SKILL.md`. Claude Code les charge à chaque tâche, sans rien installer sur le VPS.
 
-## Vidéos : voix locale
+## Vidéos 2D à la demande
 
-Projet vidéo, étape 1 (`docs/DECISIONS.md`, D22 et D23). Après la mise à jour, sur le VPS :
+Skill `video-2d-histoire`, version VPS dans `video/skills/` (`docs/DECISIONS.md`, D27). Ce sont des shorts verticaux en dessin animé 2D, racontés par une voix Azure et sous-titrés mot à mot. Chaque vidéo dure au moins une minute. Une histoire longue devient une série de 2 à 5 parties, toutes faites dans la même tâche. Les vidéos sont en français et à la demande ; la tâche de nuit viendra plus tard.
 
-```bash
-sudo bash /tmp/agent-vps-maj/scripts/07_voix.sh
-```
+### La clé Azure (une fois, sur le PC)
 
-Le script supprime VoiceStudio et Docker s'ils sont présents (il demande confirmation pour chacun). Il installe ensuite MOSS-TTS-Nano en ONNX dans `/opt/moss-tts-nano`, avec le lanceur `voix-nano`. Il finit par un essai : la durée et la mémoire s'affichent, et le son est écrit dans `/tmp/voix-essai.wav`. Cet essai utilise une voix intégrée au modèle, pour test seulement.
-
-Pour écouter l'essai, rapatrie-le sur le PC :
-
-```powershell
-scp <toi>@<IP>:/tmp/voix-essai.wav .
-```
-
-Pour essayer un texte plus long avec une voix de référence (un extrait de 5 à 15 s, en WAV) :
-
-```bash
-voix-nano --text-file texte.txt --prompt-speech voix_fr.wav --output sortie.wav
-```
-
-**La voix de la série** se crée sur le PC, une seule fois. Installe l'appli de bureau VoiceStudio, puis :
-
-1. Dans le catalogue de modèles, installe **VoxCPM2**.
-2. Crée une voix par description, par exemple « homme, voix grave, conteur, légèrement chuchoté ».
-3. Exporte un extrait de 10 à 15 s en français, et un autre en anglais.
-
-N'utilise ni OmniVoice (licence CC-BY-NC), ni la voix d'une vraie personne sans son accord.
-
-## Vidéos 3D à la demande
-
-Deux skills, versions VPS dans `video/skills/` (`docs/DECISIONS.md`, D24) : `video-3d-ville` (histoire racontée dans un monde de personnages en blocs, 60 à 90 s) et `video-3d-absurde` (humour absurde, 15 à 30 s). Elles sont en français seulement, à la demande ; la tâche de nuit viendra plus tard.
+1. Sur le [portail Azure](https://portal.azure.com), crée une ressource **Speech** (« Services Speech »), région **France Central**, niveau tarifaire **Gratuit F0**.
+2. Le niveau F0 donne 500 000 caractères de voix neuronale par mois, soit plusieurs dizaines de vidéos. Au-delà, Azure refuse jusqu'au mois suivant : rien ne peut être facturé.
+3. Dans la ressource, ouvre « Clés et point de terminaison » et note **KEY 1** et la **région** (`francecentral`).
 
 ### Installer (une fois)
 
-1. **Banque de voix, sur le PC** : place les extraits dans `voix\banque\` (une voix = `<nom>.wav` + `<nom>.txt`, voir `voix\banque\LISEZMOI.md`).
-2. **Envoi** : `.\pc\deploiement.ps1 -Hote <IP> -Utilisateur <toi> -Voix` (après commit : l'archive est le dernier commit).
-3. **Sur le VPS**, dans l'ordre :
+1. **Envoi** : `.\pc\deploiement.ps1 -Hote <IP> -Utilisateur <toi>` (après commit : l'archive est le dernier commit).
+2. **Sur le VPS**, dans l'ordre :
    ```bash
    cd /tmp && sudo rm -rf /tmp/agent-vps-maj && mkdir /tmp/agent-vps-maj && tar -xzf /tmp/agent-vps.tgz -C /tmp/agent-vps-maj
-   sudo bash /tmp/agent-vps-maj/scripts/mise_a_jour.sh     # lanceur agent-codeur, exécuteur (6 Go), bot Contrôle
-   sudo bash /tmp/agent-vps-maj/scripts/08_video.sh        # Blender, Whisper, voix, skills, droits, mesure
+   sudo bash /tmp/agent-vps-maj/scripts/mise_a_jour.sh     # lanceur agent-codeur, exécuteur, bot Contrôle
+   sudo bash /tmp/agent-vps-maj/scripts/08_video.sh        # retrait de la 3D, Playwright, skill, essai
    ```
-   `08_video.sh` mesure le rendu final avec les réglages de `/etc/agent-vps/video.conf` (Cycles, image à 50 % agrandie au montage, 8 échantillons, une image sur deux : D25) et affiche l'estimation pour 30 s et 90 s de vidéo. Rapatrie l'image de contrôle pour juger la netteté : `scp <toi>@<IP>:/tmp/video-mesure.jpg .` (et `/tmp/video-essai-voix.wav`, `/tmp/video-essai-image.jpg` pour l'essai complet).
-4. **Activer le projet** dans `/etc/agent-vps/config.yaml` (`sudo nano /etc/agent-vps/config.yaml`), en remplaçant `video: null` (ou en ajoutant à la fin) :
+   `08_video.sh` commence par retirer l'ancienne chaîne 3D, après confirmation : Blender, xvfb, MOSS-TTS-Nano (`voix-nano`), faster-whisper, la banque de voix et les skills `video-3d-*`. Il installe ensuite Python, Playwright et Chromium sans écran.
+3. **La clé** : `sudo nano /etc/agent-vps/azure-voix.env`. Remplis `AZURE_SPEECH_KEY` et `AZURE_SPEECH_REGION`, puis relance `08_video.sh` : il fait cette fois une vidéo d'essai complète. Pour la regarder : `scp <toi>@<IP>:/tmp/video-essai.mp4 .`
+4. **Activer le projet** dans `/etc/agent-vps/config.yaml` (`sudo nano /etc/agent-vps/config.yaml`). Remplace la section `video` (ou `video: null`) par :
    ```yaml
    video:
      projets: [videos]
      rendus: /home/codeur/rendus
      envois: /srv/agent/videos
-     duree_max_rendu_min: 480
+     duree_max_rendu_min: 120
+     parties_max: 5
+     max_tours: 60
+     duree_max_min: 120
    ```
    puis `sudo systemctl restart agent-executeur agent-controle`.
 
 ### Demander une vidéo
 
-À Hermes, par exemple : « Fais une vidéo video-3d-ville : la légende d'un boulanger qui pétrit la nuit avec un chat lumineux, ton tendre, voix conteur-grave. » Il propose une tâche sur le projet `videos` ; tu la lances dans le bot Contrôle.
+Dans le bot Contrôle, sans Hermes ni bouton à confirmer : `/video`, suivi si tu veux du thème, par exemple `/video une chaussette qui cherche sa jumelle, en 3 parties, voix féminine`. Sans thème, Claude Code choisit l'histoire, les personnages, la voix et le nombre de parties. La tâche part en file d'attente aussitôt.
 
-Ou directement dans le bot Contrôle, sans Hermes ni bouton à confirmer : `/video_ville` ou `/video_absurde`, suivi si tu veux du thème (`/video_ville la légende d'un boulanger et d'un chat lumineux, voix conteur-grave`). Sans thème, Claude Code choisit l'histoire, les personnages et la voix. La tâche part en file d'attente aussitôt, sur le premier projet de `video.projets`.
+Tu peux aussi passer par Hermes (« Fais une vidéo : … ») : il propose une tâche sur le projet `videos`, et tu la lances dans le bot Contrôle.
 
-1. Claude Code (45 min au plus) écrit l'histoire et `story.json` dans `/home/codeur/rendus/<n°>/`, rend une image par plan, les vérifie, puis écrit `rendu.json`. Seule l'histoire est commitée (`episodes/<n°>.json`, pull request comme d'habitude).
-2. L'exécuteur lance ensuite le **rendu final sans Claude** (`agent-codeur rendre`, priorité basse, `duree_max_rendu_min` au plus). Pendant ce temps, les autres tâches attendent.
-3. Le bot Contrôle envoie le résultat, puis la vidéo (recompressée sous 48 Mo si besoin, limite des bots Telegram). La vidéo complète reste dans `/home/codeur/rendus/<n°>/video.mp4`.
+1. Claude Code (`video.duree_max_min` au plus) travaille dans `/home/codeur/rendus/<n°>/`. Il écrit l'histoire (`partie-1/histoire.js`, `partie-2/…`, `commun.js`), puis fait les voix : seul le texte des phrases part chez Microsoft. Il vérifie les images de contrôle, puis écrit `rendu.json`. Seul le texte est commité (`episodes/<n°>/`, pull request comme d'habitude).
+2. L'exécuteur lance ensuite le **rendu final sans Claude** (`agent-codeur rendre`, priorité basse), environ une à deux minutes par minute de vidéo. Pendant ce temps, les autres tâches attendent.
+3. Le bot Contrôle envoie le résultat, puis une vidéo par partie, dans l'ordre (« partie 1/3 », …). Une vidéo de plus de 48 Mo, limite des bots Telegram, est recompressée. Les originaux restent dans `/home/codeur/rendus/<n°>/partie-<k>/video.mp4`.
 
 `/annuler <n°>` arrête aussi le rendu. Pour retirer un dossier de travail : `sudo -u codeur rm -rf /home/codeur/rendus/<n°>`.
 

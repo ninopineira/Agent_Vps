@@ -219,31 +219,30 @@ def test_commandes(service):
 
 
 def test_commande_video_sans_section_video(service, conn):
-    assert "non activées" in service.commande("/video_ville", []).texte
+    assert "non activées" in service.commande("/video", []).texte
     assert depot.recentes(conn) == []
 
 
-@pytest.mark.parametrize(
-    ("commande", "skill"),
-    [("/video_ville", "video-3d-ville"), ("/video-absurde", "video-3d-absurde")],
-)
-def test_commande_video_lance_directement(tmp_path, conn, horloge, commande, skill):
+def test_commande_video_lance_directement(tmp_path, conn, horloge):
     from conftest import settings_de_test
 
-    s = settings_de_test(tmp_path, video={"projets": ["videos"]})
+    s = settings_de_test(tmp_path, video={"projets": ["videos"], "max_tours": 70})
     svc = ServiceControle(s, conn, CHAT, FauxBudget(), horloge)
-    r = svc.commande(commande, ["un", "chat", "lumineux"])
+    r = svc.commande("/video", ["un", "chat", "lumineux"])
     (t,) = depot.recentes(conn)
     assert f"n°{t['id']} confirmée" in r.texte
-    assert (t["statut"], t["origine"], t["projet"], t["nouveau"]) == (
-        "confirmee", "utilisateur", "videos", 1
+    assert (t["statut"], t["origine"], t["projet"], t["nouveau"], t["max_tours"]) == (
+        "confirmee", "utilisateur", "videos", 1, 70
     )  # fmt: skip
-    assert skill in t["consigne"] and "un chat lumineux" in t["consigne"]
+    assert "video-2d-histoire" in t["consigne"] and "un chat lumineux" in t["consigne"]
+    assert "2 à 5 parties" in t["consigne"]
     assert svc.notifications() == []  # déjà annoncée par la réponse
     depot.enregistrer_projet(conn, "videos", None, "main", horloge())
-    svc.commande(commande, [])
+    svc.commande("/video", [])
     t2 = depot.recentes(conn)[0]
     assert "Thème libre" in t2["consigne"] and t2["nouveau"] == 0
+    for ancienne in ("/video_ville", "/video_absurde"):
+        assert "inconnue" in svc.commande(ancienne, []).texte
 
 
 def test_alertes_budget_une_seule_fois(service):

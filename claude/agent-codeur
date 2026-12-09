@@ -6,7 +6,7 @@
 #   agent-codeur preparer  <projet> <branche_base> <branche>
 #   agent-codeur executer  <projet> <fichier_consigne> <max_tours> [modele]
 #   agent-codeur finaliser <projet> <fichier_message>
-#   agent-codeur rendre    <n°_de_tâche>          (vidéo : rendu final de RENDUS/<n°>, sans Claude)
+#   agent-codeur rendre    <n°_de_tâche>          (vidéo : rendu final des parties de RENDUS/<n°>, sans Claude)
 set -euo pipefail
 umask 027                                   # fichiers lisibles par le groupe agent (lecture des branches)
 
@@ -14,19 +14,41 @@ CONF=/etc/agent-vps/codeur.conf             # MIROIRS, PROJETS, CONSIGNES, GIT_N
 # shellcheck source=/dev/null
 . "$CONF"
 : "${MIROIRS:?}" "${PROJETS:?}" "${CONSIGNES:?}" "${GIT_NOM:?}" "${GIT_EMAIL:?}" "${OUTILS:?}" "${OUTILS_INTERDITS:?}"
-# Vidéos (facultatif, scripts/08_video.sh) : RENDUS, BLENDER_DIR, VIDEO_PY_DIR, VIDEO_WHISPER, VIDEO_VOIX_DIR,
-# VIDEO_MOTEUR, VIDEO_FILS, VIDEO_NICE, TELEGRAM_MAX_MO, VIDEO_ECHELLE, VIDEO_ECHANTILLONS, VIDEO_PAS.
+# Vidéos 2D (facultatif, scripts/08_video.sh) : RENDUS, VIDEO_PY_DIR, NAVIGATEURS, VIDEO_FILS, VIDEO_NICE,
+# TELEGRAM_MAX_MO.
 VIDEO_CONF=/etc/agent-vps/video.conf
 if [[ -f "$VIDEO_CONF" ]]; then
   # shellcheck source=/dev/null
   . "$VIDEO_CONF"
 fi
+AZURE_ENV=/etc/agent-vps/azure-voix.env     # clé Azure Speech (root:codeur 640), voix des vidéos
 
 erreur() { echo "agent-codeur : $*" >&2; exit 2; }
-# Outils des skills vidéo (make.py, tts.py), pour Claude Code (images de contrôle) et pour le rendu.
+# Outils de la skill vidéo (video.py : Python avec Playwright, Chromium sans écran), pour Claude Code
+# (voix, images de contrôle) et pour le rendu.
 env_video() {
-  export VIDEO_PY="$VIDEO_PY_DIR/.venv/bin/python" BLENDER=/usr/local/bin/video-blender VOIX_NANO=/usr/local/bin/voix-nano
-  export VIDEO_WHISPER VIDEO_VOIX_DIR VIDEO_MOTEUR VIDEO_FILS VIDEO_ECHELLE VIDEO_ECHANTILLONS VIDEO_PAS
+  export VIDEO_PY="$VIDEO_PY_DIR/.venv/bin/python" PLAYWRIGHT_BROWSERS_PATH="$NAVIGATEURS" VIDEO_FILS
+}
+# Clé Azure : seulement pour Claude Code (video.py voix) ; le rendu final n'en a pas besoin.
+voix_azure() {
+  if [[ -r "$AZURE_ENV" ]]; then
+    # shellcheck source=/dev/null
+    . "$AZURE_ENV"
+    export AZURE_SPEECH_KEY AZURE_SPEECH_REGION
+  fi
+}
+# Copie plus légère d'une vidéo si elle dépasse la limite des bots Telegram (débit calculé sur la durée).
+alleger() {
+  local dir=$1 max duree secondes kbits
+  max=$(( TELEGRAM_MAX_MO * 1024 * 1024 ))
+  (( $(stat -c %s "$dir/video.mp4") > max )) || return 0
+  duree="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$dir/video.mp4")"
+  secondes=$(( ${duree%.*} + 1 ))
+  kbits=$(( max * 8 * 9 / 10 / 1000 / secondes - 128 ))
+  (( kbits > 300 )) || erreur "vidéo trop longue pour Telegram ($secondes s)"
+  nice -n "$VIDEO_NICE" ffmpeg -y -v error -i "$dir/video.mp4" -c:v libx264 -preset medium \
+    -b:v "${kbits}k" -maxrate "${kbits}k" -bufsize "$(( kbits * 2 ))k" \
+    -c:a aac -b:a 128k -movflags +faststart "$dir/video-telegram.mp4"
 }
 video_active() { [[ -f "$VIDEO_CONF" && -n "${RENDUS:-}" && -d "${RENDUS:-}" ]]; }
 valider_projet() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || erreur "nom de projet invalide"; }
@@ -91,9 +113,10 @@ case "$cmd" in
           --allowedTools "$OUTILS"
           --disallowedTools "$OUTILS_INTERDITS")
     [[ -n "$modele" ]] && args+=(--model "$modele")
-    if video_active; then                    # dossiers de travail des vidéos (images de contrôle)
+    if video_active; then                    # dossiers de travail des vidéos (voix, images de contrôle)
       args+=(--add-dir "$RENDUS")
       env_video
+      voix_azure
     fi
     exec claude "${args[@]}"
     ;;
@@ -110,40 +133,31 @@ case "$cmd" in
     ;;
 
   rendre)
-    # Rendu final d'une vidéo préparée par Claude Code dans RENDUS/<n°> (story.json, rendu.json).
-    # Lancé par l'exécuteur APRÈS Claude Code : des heures de calcul, sans consommer l'abonnement.
+    # Rendu final des parties préparées par Claude Code dans RENDUS/<n°>/partie-<k>/ (histoire.js, voix/),
+    # décrites par RENDUS/<n°>/rendu.json. Lancé par l'exécuteur APRÈS Claude Code, sans l'abonnement.
     [[ $# -eq 1 ]] || erreur "usage : rendre <n°_de_tâche>"
     tache=$1
     [[ "$tache" =~ ^[0-9]{1,9}$ ]] || erreur "numéro de tâche invalide"
     video_active || erreur "vidéo non installée (scripts/08_video.sh)"
     : "${VIDEO_NICE:?}" "${TELEGRAM_MAX_MO:?}"
-    # Sans ces réglages, make.py rendrait en pleine qualité (des dizaines d'heures sur le VPS).
-    : "${VIDEO_ECHELLE:?}" "${VIDEO_ECHANTILLONS:?}" "${VIDEO_PAS:?}"
     dossier="$RENDUS/$tache"
-    [[ -d "$dossier" && ! -L "$dossier" && -f "$dossier/story.json" && -f "$dossier/rendu.json" ]] \
-      || erreur "story.json ou rendu.json absent de $dossier"
+    [[ -d "$dossier" && ! -L "$dossier" && -f "$dossier/rendu.json" ]] || erreur "rendu.json absent de $dossier"
     skill="$(jq -r '.skill // empty' "$dossier/rendu.json")"
     [[ "$skill" =~ ^video-[a-z0-9-]{1,40}$ ]] || erreur "skill invalide dans rendu.json : $skill"
-    make="/home/codeur/.claude/skills/$skill/scripts/make.py"
-    [[ -f "$make" ]] || erreur "skill absente : $skill"
+    parties="$(jq -r '.parties // 1' "$dossier/rendu.json")"
+    [[ "$parties" =~ ^[1-9]$ ]] || erreur "nombre de parties invalide dans rendu.json : $parties"
+    script="/home/codeur/.claude/skills/$skill/scripts/video.py"
+    [[ -f "$script" ]] || erreur "skill absente : $skill"
     env_video
     export HOME=/home/codeur LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin
-    cd "$dossier"
-    rm -f video.mp4 video-telegram.mp4
-    nice -n "$VIDEO_NICE" python3 "$make" story.json video.mp4 --dir "$dossier"
-    [[ -s video.mp4 ]] || erreur "video.mp4 absent après le rendu"
-    # Un bot Telegram n'envoie pas plus de 50 Mo : copie plus légère si besoin (débit calculé sur la durée).
-    max=$(( TELEGRAM_MAX_MO * 1024 * 1024 ))
-    if (( $(stat -c %s video.mp4) > max )); then
-      duree="$(ffprobe -v error -show_entries format=duration -of csv=p=0 video.mp4)"
-      secondes=$(( ${duree%.*} + 1 ))
-      kbits=$(( max * 8 * 9 / 10 / 1000 / secondes - 128 ))
-      (( kbits > 300 )) || erreur "vidéo trop longue pour Telegram ($secondes s)"
-      nice -n "$VIDEO_NICE" ffmpeg -y -v error -i video.mp4 -c:v libx264 -preset medium \
-        -b:v "${kbits}k" -maxrate "${kbits}k" -bufsize "$(( kbits * 2 ))k" \
-        -c:a aac -b:a 128k -movflags +faststart video-telegram.mp4
-    fi
-    rm -rf shots                              # images du rendu : plusieurs centaines de Mo
+    for (( k = 1; k <= parties; k++ )); do
+      p="$dossier/partie-$k"
+      [[ -d "$p" && ! -L "$p" && -f "$p/histoire.js" ]] || erreur "partie $k absente : $p/histoire.js"
+      rm -f "$p/video.mp4" "$p/video-telegram.mp4"
+      nice -n "$VIDEO_NICE" python3 "$script" rendu "$p"
+      [[ -s "$p/video.mp4" ]] || erreur "video.mp4 absent après le rendu de la partie $k"
+      alleger "$p"
+    done
     ;;
 
   *)

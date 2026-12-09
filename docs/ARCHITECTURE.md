@@ -40,7 +40,7 @@ Hermes ── proposer_tache ──▶ proposee ──(30 min sans réponse)─�
 6. **Lecture** (`agent`) : `git fetch` depuis la copie de travail vers le miroir. C'est une lecture seule, qui n'exécute aucun hook du dépôt de `codeur`.
 7. **Publication** (`agent`) : push de la branche (et de `main` pour un projet neuf), puis ouverture de la PR par l'API GitHub.
 8. **Mise en ligne** (`agent`, pour un projet de la section `publication`, ou pour tout projet dont la branche contient le dossier de `publication_auto`, publié dans `racine/<projet>`) : `git archive` du dossier `source` de la branche, lu dans le miroir. Les fichiers ordinaires commités remplacent le contenu de `cible`, en 644. Les liens symboliques sont ignorés. Un échec n'annule pas la tâche : il est signalé dans le résumé.
-8 bis. **Vidéo** (projet de la section `video`) : si Claude Code a écrit `rendus/<n°>/rendu.json`, `agent-codeur rendre <n°>` fait le rendu final et le montage **sans Claude** (priorité basse, durée `duree_max_rendu_min`, annulable), puis la vidéo est copiée dans `/srv/agent/videos` ; le bot Contrôle l'envoie après le résultat et la supprime. Un échec du rendu met la tâche en échec (la PR de l'histoire reste ouverte).
+8 bis. **Vidéo** (projet de la section `video`, skill `video-2d-histoire`) : si Claude Code a écrit `rendus/<n°>/rendu.json` (nombre de parties), `agent-codeur rendre <n°>` fait le rendu final et le montage de chaque partie **sans Claude** (priorité basse, durée `duree_max_rendu_min`, annulable), puis les vidéos sont copiées dans `/srv/agent/videos` (`<n°>-<partie>.mp4`) ; le bot Contrôle les envoie dans l'ordre après le résultat et les supprime. Un échec du rendu met la tâche en échec (la PR de l'histoire reste ouverte).
 9. **Résultat** : statut, branche, PR, diffstat, résumé de Claude Code. Le bot Contrôle te l'envoie.
 
 ## Le budget
@@ -81,9 +81,10 @@ Hermes ── proposer_tache ──▶ proposee ──(30 min sans réponse)─�
 | `/srv/agent-api/budget.db` | dépenses | agent-api |
 | `/home/codeur/projets/` | copies de travail de Claude Code | codeur:agent 2750 |
 | `/home/codeur/.claude/skills/` | skills de Claude Code (`06_skills.sh`) | codeur 700 |
-| `/home/codeur/rendus/<n°>/` | vidéos : story.json, voix, images, video.mp4 (`08_video.sh`) | codeur:agent 2750 |
+| `/home/codeur/rendus/<n°>/` | vidéos : `partie-<k>/` (histoire.js, voix, images, video.mp4), commun.js, rendu.json (`08_video.sh`) | codeur:agent 2750 |
 | `/srv/agent/videos/` | vidéos en attente d'envoi par le bot Contrôle | agent 750 |
-| `/etc/agent-vps/video.conf`, `/opt/blender`, `/opt/agent-vps-video`, `/usr/local/share/agent-vps/voix` | rendu vidéo : réglages, Blender, faster-whisper, banque de voix | root, lecture seule |
+| `/etc/agent-vps/video.conf`, `/opt/agent-vps-video` | rendu vidéo : réglages, Python avec Playwright et Chromium sans écran | root, lecture seule |
+| `/etc/agent-vps/azure-voix.env` | clé Azure Speech (voix des vidéos), lue par Claude Code | root:codeur 640 |
 | `/usr/local/share/agent-vps/plugins/` | plugins de Claude Code, seule marketplace autorisée | root 755 |
 | `/home/hermes/.hermes/` | mémoire, skills, `.env` d'Hermes | hermes 700 |
 | `/etc/hermes/config.yaml` | configuration épinglée | root 644 |

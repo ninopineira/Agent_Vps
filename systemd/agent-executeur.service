@@ -15,7 +15,7 @@ ExecStart=/opt/agent-vps/.venv/bin/python -m agent_vps executeur
 Restart=always
 RestartSec=15
 # Claude Code + outils de build (npm, Python…) tournent dans ce service, sous codeur via sudo, ainsi que
-# le rendu des vidéos (Blender sur processeur, scripts/08_video.sh) : d'où 6 Go (le VPS en a 11).
+# le rendu des vidéos (Chromium sans écran et ffmpeg, scripts/08_video.sh) : d'où 6 Go (le VPS en a 11).
 MemoryMax=6G
 TasksMax=512
 # Arrêt propre : le SIGTERM est relayé à Claude Code par sudo.

@@ -127,9 +127,9 @@ sudo bash /tmp/agent-vps-maj/scripts/06_skills.sh
 
 Le script autorise aussi l'outil `Skill` dans `codeur.conf` si ce n'est pas déjà fait (installations antérieures). Détails : `docs/UTILISATION.md`, section « Skills et plugins ».
 
-### 3g. Vidéos 3D (facultatif)
+### 3g. Vidéos 2D (facultatif)
 
-Après `07_voix.sh` : `sudo bash /tmp/agent-vps-maj/scripts/08_video.sh`, puis la section `video` de `config.yaml`. Pas à pas : `docs/UTILISATION.md`, section « Vidéos 3D à la demande ».
+`sudo bash /tmp/agent-vps-maj/scripts/08_video.sh`, la clé Azure dans `/etc/agent-vps/azure-voix.env`, puis la section `video` de `config.yaml`. Pas à pas : `docs/UTILISATION.md`, section « Vidéos 2D à la demande ».
 
 ## Étape 4 — Vérifier
 

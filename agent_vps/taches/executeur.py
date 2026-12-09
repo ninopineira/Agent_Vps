@@ -3,7 +3,7 @@
 Étapes : projet (création éventuelle du dépôt privé) → miroir à jour → préparation de la branche
 (codeur) → Claude Code (codeur, abonnement) → commit des restes (codeur) → lecture de la branche
 dans le miroir → push + pull request (agent, jeton GitHub) → [projet vidéo : rendu final (codeur,
-sans Claude) et copie de la vidéo] → résultat en base → bot Contrôle.
+sans Claude) et copie des vidéos, une par partie] → résultat en base → bot Contrôle.
 Claude Code ne pousse jamais lui-même et n'a aucun accès au jeton GitHub.
 """
 
@@ -64,6 +64,7 @@ def consigne_claude(
     publie: str | None = None,
     adresse: str = "",
     video: Path | None = None,
+    parties_max: int = 5,
 ) -> str:
     lignes = [
         f"# Tâche n°{t['id']} — {t['titre']}",
@@ -102,17 +103,20 @@ def consigne_claude(
             )
     if video:
         lignes += [
-            "- C'est un projet VIDÉO. Utilise la skill demandée (video-3d-ville ou video-3d-absurde ; à "
-            "défaut, celle qui convient au thème) et suis sa section « Sur le VPS ».",
-            f"- Dossier de travail de la vidéo : `{video}` (crée-le avec mkdir -p). story.json, voix et "
-            "images de contrôle y vont, jamais dans le dépôt.",
-            "- Ne lance NI le rendu final NI l'aperçu (--preview) : le système fait le rendu complet "
-            "après toi (plusieurs heures), puis envoie la vidéo sur Telegram.",
-            f"- Quand les images de contrôle sont bonnes, écris `{video}/rendu.json` : "
-            '{"skill": "<nom de la skill>", "titre": "<titre de la vidéo>"}. Sans ce fichier, '
-            "aucune vidéo n'est rendue.",
-            f"- Dans le dépôt, commite seulement l'histoire : copie story.json en "
-            f"`episodes/{t['id']}.json` (jamais de vidéo, d'image ni d'audio).",
+            "- C'est un projet VIDÉO. Utilise la skill video-2d-histoire et suis sa section « Sur le VPS ».",
+            f"- Dossier de travail de la vidéo : `{video}` (crée-le avec mkdir -p), avec une partie par "
+            "sous-dossier (partie-1, partie-2…) et commun.js si besoin. Voix, images et pages y restent, "
+            "jamais dans le dépôt.",
+            f"- Chaque partie dure au moins 60 s ; une série compte {parties_max} parties au plus, "
+            "toutes faites dans cette tâche.",
+            "- Ne lance PAS `video.py rendu` : le système rend toutes les parties après toi, puis les "
+            "envoie sur Telegram.",
+            f"- Quand les images de contrôle de toutes les parties sont bonnes, écris `{video}/rendu.json` : "
+            '{"skill": "video-2d-histoire", "titre": "<titre>", "parties": <nombre de parties>}. '
+            "Sans ce fichier, aucune vidéo n'est rendue.",
+            f"- Dans le dépôt, commite seulement le texte : `episodes/{t['id']}/partie-N.js` (copie de "
+            f"chaque histoire.js) et `episodes/{t['id']}/commun.js` s'il existe (jamais de vidéo, "
+            "d'image ni d'audio).",
         ]
     lignes += [
         "",
@@ -214,22 +218,27 @@ class Executeur:
         consigne = dossier / f"{id_}.md"
         pub, adresse, auto = self._publication(nom)
         video = self._dossier_video(nom, id_)
+        parties_max = self.s.video.parties_max if self.s.video else 1
         consigne.write_text(
             consigne_claude(
-                t, branche, base, not base_existait, pub.source if pub else None, adresse, video
+                t, branche, base, not base_existait, pub.source if pub else None, adresse, video,
+                parties_max,
             ),
             encoding="utf-8",
-        )
+        )  # fmt: skip
         depot.mettre_a_jour(self.conn, id_, branche=branche)
         self._verifier(id_)
 
+        duree_max = (
+            self.s.video.duree_max_min if video and self.s.video else self.s.taches.duree_max_min
+        )
         r = self.lanceur.executer(
             nom,
             consigne,
             int(t["max_tours"]),
             self.s.claude_code.modele,
             lambda: self._annulee(id_),
-            self.s.taches.duree_max_min * 60,
+            duree_max * 60,
         )
         if r.interruption == "annulation":
             raise Annulation
@@ -258,18 +267,16 @@ class Executeur:
 
         erreur = None
         if r.interruption == "delai":
-            erreur = (
-                f"durée maximale atteinte ({self.s.taches.duree_max_min} min) : travail partiel"
-            )
+            erreur = f"durée maximale atteinte ({duree_max} min) : travail partiel"
         elif sortie.get("is_error"):
             erreur = f"Claude Code : {sortie.get('subtype') or 'erreur'}"
         resume = str(sortie.get("result") or "")[:3000] or ("aucune modification" if n == 0 else "")
         if pub and not (auto and not self.miroirs.contient(nom, branche, pub.source)):
             # En tête : la ligne (et le lien) reste visible même si le résumé est tronqué.
             resume = f"{self._publier(nom, branche, pub, adresse, auto)}\n\n{resume}".strip()
-        chemin_video = None
+        videos: list[Path] = []
         if video and erreur is None:
-            chemin_video, erreur = self._rendre(id_, video)
+            videos, erreur = self._rendre(id_, video)
         depot.transition(
             self.conn,
             id_,
@@ -283,7 +290,7 @@ class Executeur:
             tours=sortie.get("num_turns"),
             cout_equivalent_usd=sortie.get("total_cost_usd"),
             erreur=erreur,
-            video=str(chemin_video) if chemin_video else None,
+            video="\n".join(map(str, videos)) or None,  # une ligne par partie, dans l'ordre
         )
         log.info("tâche terminée", extra={"donnees": {"id": id_, "commits": n, "pr": bool(pr_url)}})
 
@@ -291,34 +298,46 @@ class Executeur:
         v = self.s.video
         return v.rendus / str(id_) if v and nom in v.projets else None
 
-    def _rendre(self, id_: int, dossier: Path) -> tuple[Path | None, str | None]:
-        """Rendu final (agent-codeur rendre), puis copie de la vidéo pour le bot Contrôle.
+    def _rendre(self, id_: int, dossier: Path) -> tuple[list[Path], str | None]:
+        """Rendu final de toutes les parties (agent-codeur rendre), puis copie pour le bot Contrôle.
 
-        Renvoie (vidéo, erreur). Le rendu dure des heures : il est fait hors de Claude Code.
+        Renvoie (vidéos dans l'ordre des parties, erreur). Le rendu est fait hors de Claude Code.
         """
-        assert self.s.video is not None
-        if not (dossier / "rendu.json").is_file():
-            return None, "pas de vidéo : Claude Code n'a pas écrit rendu.json"
-        log.info("rendu vidéo", extra={"donnees": {"id": id_}})
-        r = self.lanceur.rendre(
-            id_, lambda: self._annulee(id_), self.s.video.duree_max_rendu_min * 60
-        )
+        v = self.s.video
+        assert v is not None
+        fichier = dossier / "rendu.json"
+        if not fichier.is_file():
+            return [], "pas de vidéo : Claude Code n'a pas écrit rendu.json"
+        try:
+            parties = json.loads(fichier.read_text(encoding="utf-8")).get("parties", 1)
+        except (ValueError, AttributeError):
+            return [], "rendu.json illisible"
+        if not isinstance(parties, int) or not 1 <= parties <= v.parties_max:
+            return (
+                [],
+                f"rendu.json : parties doit être un entier de 1 à {v.parties_max} ({parties!r})",
+            )
+        log.info("rendu vidéo", extra={"donnees": {"id": id_, "parties": parties}})
+        r = self.lanceur.rendre(id_, lambda: self._annulee(id_), v.duree_max_rendu_min * 60)
         if r.interruption == "annulation":
             raise Annulation
         if r.interruption == "delai":
-            return None, f"rendu vidéo trop long ({self.s.video.duree_max_rendu_min} min au plus)"
+            return [], f"rendu vidéo trop long ({v.duree_max_rendu_min} min au plus)"
         if r.code != 0:
-            return None, f"rendu vidéo en échec : {(r.stderr or r.stdout).strip()[-600:]}"
-        source = next(
-            (p for p in (dossier / "video-telegram.mp4", dossier / "video.mp4") if p.is_file()),
-            None,
-        )
-        if source is None:
-            return None, "rendu vidéo terminé sans fichier video.mp4"
-        self.s.video.envois.mkdir(parents=True, exist_ok=True)
-        cible = self.s.video.envois / f"{id_}.mp4"
-        shutil.copyfile(source, cible)
-        return cible, None
+            return [], f"rendu vidéo en échec : {(r.stderr or r.stdout).strip()[-600:]}"
+        v.envois.mkdir(parents=True, exist_ok=True)
+        videos = []
+        for k in range(1, parties + 1):
+            p = dossier / f"partie-{k}"
+            source = next(
+                (f for f in (p / "video-telegram.mp4", p / "video.mp4") if f.is_file()), None
+            )
+            if source is None:
+                return videos, f"rendu terminé sans video.mp4 pour la partie {k}"
+            cible = v.envois / f"{id_}-{k}.mp4"
+            shutil.copyfile(source, cible)
+            videos.append(cible)
+        return videos, None
 
     def _publication(self, nom: str) -> tuple[Publication | None, str, bool]:
         """(publication, adresse, automatique) du projet : réglage explicite, sinon publication_auto."""

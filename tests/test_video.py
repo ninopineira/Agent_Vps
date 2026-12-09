@@ -1,12 +1,14 @@
-"""Vidéos : minutage des mots (tts.py des skills), parcours de l'exécuteur, base, bot Contrôle, scripts."""
+"""Vidéos 2D : voix Azure et piste son (video.py de la skill), exécuteur multi-parties, bot, scripts."""
 
 from __future__ import annotations
 
 import importlib.util
-import itertools
-import json
+import io
 import re
 import sqlite3
+import urllib.error
+import wave
+from array import array
 from pathlib import Path
 
 import pytest
@@ -27,109 +29,174 @@ from agent_vps.taches.mcp_serveur import Contexte
 
 RACINE = Path(__file__).resolve().parents[1]
 SKILLS = RACINE / "video" / "skills"
+SKILL = SKILLS / "video-2d-histoire"
 
 
-def charger_tts():
-    spec = importlib.util.spec_from_file_location(
-        "tts_video", SKILLS / "video-3d-ville" / "scripts" / "tts.py"
-    )
+def charger_video():
+    spec = importlib.util.spec_from_file_location("video_2d", SKILL / "scripts" / "video.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # rien ne s'exécute à l'import (main sous __name__)
+    spec.loader.exec_module(
+        module
+    )  # rien ne s'exécute à l'import ; Playwright n'est importé qu'au rendu
     return module
 
 
-tts = charger_tts()
+video = charger_video()
 
 
-# ---------------------------------------------------------------- minutage des mots
-def test_mots_du_texte():
-    assert tts.mots_du_texte("Sur l'île de Pointe-Grise, tout — le monde !") == [
-        "Sur", "l'île", "de", "Pointe-Grise", "tout", "le", "monde",
-    ]  # fmt: skip
+def wav(echantillons: list[int]) -> bytes:
+    f = io.BytesIO()
+    with wave.open(f, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(video.TAUX)
+        w.writeframes(array("h", echantillons).tobytes())
+    return f.getvalue()
 
 
-def test_aligner_decoupages_differents():
-    mots = ["Sur", "l'île", "de", "Pointe-Grise"]
-    entendus = [
-        ("Sur", 0.10, 0.30), ("l'", 0.30, 0.35), ("île", 0.35, 0.60), ("de", 0.60, 0.70),
-        ("Pointe", 0.70, 1.00), ("-Grise.", 1.00, 1.40),
-    ]  # fmt: skip
-    assert tts.aligner(mots, entendus, 1.5) == [
-        ["Sur", 0.1, 0.3], ["l'île", 0.3, 0.6], ["de", 0.6, 0.7], ["Pointe-Grise", 0.7, 1.4],
-    ]  # fmt: skip
+# ---------------------------------------------------------------- voix Azure
+def test_prononciation_les_plus_longs_d_abord():
+    dire = [["SNCF", "S N C F"], ["SNCF Connect", "S N C F connecte"]]
+    assert video.prononcer("Avec SNCF Connect et la SNCF.", dire) == (
+        "Avec S N C F connecte et la S N C F."
+    )
 
 
-def test_aligner_mot_non_entendu_et_accents():
-    mots = ["Marius", "était", "là", "hier"]
-    entendus = [("Marius", 0.0, 0.5), ("etait", 0.5, 0.8), ("hier", 1.2, 1.5)]
-    r = tts.aligner(mots, entendus, 1.6)
-    assert [m for m, _, _ in r] == mots
-    assert r[1][1:] == [0.5, 0.8]  # accent ignoré
-    assert r[2][1] == pytest.approx(0.8) and r[2][2] == pytest.approx(1.2)  # entre ses voisins
-    assert all(a[1] <= b[1] for a, b in itertools.pairwise(r))
-
-
-def test_aligner_rien_entendu():
-    r = tts.aligner(["un", "deux"], [], 1.0)
-    assert r == [["un", 0.0, 0.5], ["deux", 0.5, 1.0]]
-
-
-def test_tempo():
-    assert tts.tempo("+8%") == pytest.approx(1.08)
-    assert tts.tempo("-10%") == pytest.approx(0.9)
-    with pytest.raises(SystemExit):
-        tts.tempo("vite")
-
-
-def test_voix_de_la_banque(tmp_path, monkeypatch):
-    monkeypatch.setattr(tts, "VOIX_DIR", tmp_path)
-    (tmp_path / "conteur-grave.wav").write_bytes(b"RIFF")
-    (tmp_path / "conteur-grave.txt").write_text("fr — homme, conteur\nautre", encoding="utf-8")
-    assert tts.liste_voix() == [("conteur-grave", "fr — homme, conteur")]
-    assert tts.voix("conteur-grave") == tmp_path / "conteur-grave.wav"
-    for nom in ("inconnue", "../etc/passwd", ""):
+def test_ssml_echappe_le_texte_et_valide_voix_et_debit():
+    s = video.ssml("Tom & Léa <3", "fr-FR-RemyMultilingualNeural", "+5%")
+    assert "Tom &amp; Léa &lt;3" in s and "xml:lang='fr-FR'" in s and "rate='+5%'" in s
+    for voix, debit in (("fr-FR-Remy'/><x", "+0%"), ("fr-FR-HenriNeural", "vite")):
         with pytest.raises(SystemExit):
-            tts.voix(nom)
+            video.ssml("a", voix, debit)
 
 
-# ---------------------------------------------------------------- skills
-def test_skills_version_vps():
-    for nom in ("tts.py", "make.py"):
-        a, b = (SKILLS / s / "scripts" / nom for s in ("video-3d-ville", "video-3d-absurde"))
-        assert a.read_bytes() == b.read_bytes(), f"{nom} doit être identique dans les deux skills"
-    for skill in SKILLS.iterdir():
-        texte = (skill / "SKILL.md").read_text(encoding="utf-8")
-        assert re.search(r"^name: " + re.escape(skill.name) + "$", texte, re.M)
-        assert "edge-tts" not in texte and "Neural" not in texte, skill.name
-        assert "--dir <dossier>" in texte and "rendu.json" in texte
-        assert "allowed-tools" not in texte
-        assert "--engine" in (skill / "scripts" / "scene3d.py").read_text(encoding="utf-8")
-        exemple = json.loads((skill / "assets" / "story.example.json").read_text(encoding="utf-8"))
-        assert re.fullmatch(r"[a-z0-9][a-z0-9_-]*", exemple["voice"])
+class FausseReponse:
+    def __init__(self, donnees: bytes) -> None:
+        self.donnees = donnees
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self) -> bytes:
+        return self.donnees
+
+
+def test_synthese_requete_azure(monkeypatch):
+    monkeypatch.setattr(video.time, "sleep", lambda s: None)
+    vues = []
+
+    def ouvrir(req, timeout):
+        vues.append(req)
+        if len(vues) == 1:  # trop de requêtes : on réessaie
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, None)
+        return FausseReponse(b"RIFF")
+
+    assert (
+        video.synthese("Bonjour.", "fr-FR-HenriNeural", "+0%", "cle", "francecentral", ouvrir)
+        == b"RIFF"
+    )
+    req = vues[-1]
+    assert req.full_url == "https://francecentral.tts.speech.microsoft.com/cognitiveservices/v1"
+    assert req.get_header("Ocp-apim-subscription-key") == "cle"
+    assert req.get_header("Content-type") == "application/ssml+xml"
+    assert req.get_header("X-microsoft-outputformat") == "riff-48khz-16bit-mono-pcm"
+    assert req.get_header("User-agent")
+
+
+def test_synthese_erreurs(monkeypatch):
+    def refus(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, None)
+
+    with pytest.raises(SystemExit, match="clé"):
+        video.synthese("a", "fr-FR-HenriNeural", "+0%", "mauvaise", "francecentral", refus)
+    with pytest.raises(SystemExit, match="AZURE_SPEECH_KEY"):
+        video.synthese("a", "fr-FR-HenriNeural", "+0%", "", "francecentral", refus)
+    with pytest.raises(SystemExit, match="REGION"):
+        video.synthese("a", "fr-FR-HenriNeural", "+0%", "cle", "evil.com/x", refus)
+
+
+def test_rogner_le_silence():
+    m = int(0.04 * video.TAUX)
+    a = video.lire_wav(wav([0] * 5000 + [1000, -1000] + [5] * 5000))
+    r = video.rogner(a)
+    assert len(r) == m + 2 + m and r[m] == 1000
+    assert len(video.rogner(array("h", [3] * 100))) == 0
+
+
+def test_piste_place_chaque_phrase():
+    p = video.piste(
+        [(0.5, array("h", [100, 200])), (1.0, array("h", [32000])), (1.0, array("h", [32000]))], 1.5
+    )
+    assert len(p) == int(1.5 * video.TAUX)
+    i = int(0.5 * video.TAUX)
+    assert list(p[i : i + 3]) == [100, 200, 0]
+    assert p[video.TAUX] == 32767  # somme écrêtée
+
+
+def test_empreinte_change_avec_voix_debit_texte():
+    e = video.empreinte("a", "fr-FR-HenriNeural", "+0%")
+    assert e != video.empreinte("a", "fr-FR-DeniseNeural", "+0%")
+    assert e != video.empreinte("a", "fr-FR-HenriNeural", "+5%")
+    assert e != video.empreinte("b", "fr-FR-HenriNeural", "+0%")
+
+
+# ---------------------------------------------------------------- skill
+def test_skill_video_2d():
+    assert [d.name for d in SKILLS.iterdir()] == ["video-2d-histoire"], "skills 3D retirées"
+    texte = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    assert re.search(r"^name: video-2d-histoire$", texte, re.M)
+    assert "allowed-tools" not in texte
+    for attendu in ("rendu.json", '"parties"', "partie-1", "60 s", "commun.js", "video.py voix"):
+        assert attendu in texte, attendu
+    page = (SKILL / "assets" / "page.html").read_text(encoding="utf-8")
+    places = [page.index(m) for m in ("/*POLICE*/", "/*MOTEUR*/", "/*COMMUN*/", "/*HISTOIRE*/")]
+    assert places == sorted(places)
+    moteur = (SKILL / "assets" / "moteur.js").read_text(encoding="utf-8")
+    assert "DECALAGE_VOIX = 0.15" in moteur and "Math.random" not in moteur
+    exemple = (SKILL / "assets" / "exemple" / "histoire.js").read_text(encoding="utf-8")
+    assert "HISTOIRE({" in exemple and "Math.random" not in exemple
+    assert (SKILL / "assets" / "fonts" / "Montserrat-Black.ttf").is_file()
+    assert (SKILL / "assets" / "fonts" / "OFL.txt").is_file()
+    assert video.DUREE_MIN == 60
 
 
 # ---------------------------------------------------------------- exécuteur
 class LanceurVideo(FauxLanceur):
-    """« Claude » prépare la vidéo dans rendus/<n°> ; « rendre » produit un MP4."""
+    """« Claude » prépare les parties dans rendus/<n°> ; « rendre » produit un MP4 par partie."""
 
-    def __init__(self, settings, rendu_json=True, code_rendu=0, interruption=None):
-        super().__init__(settings, {"episodes/x.json": "{}"})
+    def __init__(
+        self,
+        settings,
+        rendu_json='{"skill": "video-2d-histoire", "parties": 2}',
+        code_rendu=0,
+        interruption=None,
+    ):
+        super().__init__(settings, {"episodes/x/partie-1.js": "HISTOIRE({})"})
         self.rendu_json, self.code_rendu, self.interruption = rendu_json, code_rendu, interruption
         self.rendus: list[int] = []
+        self.delai_s = 0.0
 
     def executer(self, projet, consigne, max_tours, modele, arreter, delai_s):
+        self.delai_s = delai_s
         d = self.s.video.rendus / Path(consigne).stem
-        d.mkdir(parents=True)
-        (d / "story.json").write_text("{}", encoding="utf-8")
+        for k in (1, 2):
+            (d / f"partie-{k}").mkdir(parents=True)
+            (d / f"partie-{k}" / "histoire.js").write_text("HISTOIRE({})", encoding="utf-8")
         if self.rendu_json:
-            (d / "rendu.json").write_text('{"skill": "video-3d-ville"}', encoding="utf-8")
+            (d / "rendu.json").write_text(self.rendu_json, encoding="utf-8")
         return super().executer(projet, consigne, max_tours, modele, arreter, delai_s)
 
     def rendre(self, tache, arreter, delai_s):
         self.rendus.append(tache)
         if self.code_rendu == 0 and self.interruption is None:
-            (self.s.video.rendus / str(tache) / "video.mp4").write_bytes(b"mp4")
-        return Resultat(self.code_rendu, "", "Blender a planté", self.interruption)
+            for k in (1, 2):
+                (self.s.video.rendus / str(tache) / f"partie-{k}" / "video.mp4").write_bytes(
+                    f"mp4-{k}".encode()
+                )
+        return Resultat(self.code_rendu, "", "Chromium a planté", self.interruption)
 
 
 @pytest.fixture
@@ -147,6 +214,8 @@ def s_video(tmp_path):
             "projets": ["videos"],
             "rendus": str(tmp_path / "rendus"),
             "envois": str(tmp_path / "envois"),
+            "parties_max": 3,
+            "duree_max_min": 90,
         },
     )
 
@@ -162,29 +231,47 @@ def lancer(s, conn, horloge, gh, lanceur):
     return id_, depot.tache(conn, id_)
 
 
-def test_video_bout_en_bout(s_video, conn, horloge, gh):
+def test_video_en_deux_parties(s_video, conn, horloge, gh):
     lanceur = LanceurVideo(s_video)
     id_, t = lancer(s_video, conn, horloge, gh, lanceur)
     assert t["statut"] == "reussie", t["erreur"]
     assert lanceur.rendus == [id_]
-    assert t["video"] == str(s_video.video.envois / f"{id_}.mp4")
-    assert Path(t["video"]).read_bytes() == b"mp4"
-    assert t["pr_url"]  # l'histoire est publiée comme d'habitude
-    assert f"`{s_video.video.rendus / str(id_)}`" in lanceur.consigne
-    assert "Ne lance NI le rendu final" in lanceur.consigne
-    assert f"episodes/{id_}.json" in lanceur.consigne
+    envois = [s_video.video.envois / f"{id_}-{k}.mp4" for k in (1, 2)]
+    assert t["video"].splitlines() == [str(p) for p in envois]
+    assert [p.read_bytes() for p in envois] == [b"mp4-1", b"mp4-2"]
+    assert t["pr_url"]  # le texte de l'histoire est publié comme d'habitude
+    assert lanceur.delai_s == 90 * 60  # durée de Claude Code propre aux projets vidéo
+    c = lanceur.consigne
+    assert f"`{s_video.video.rendus / str(id_)}`" in c and "video-2d-histoire" in c
+    assert "Ne lance PAS `video.py rendu`" in c and "3 parties au plus" in c
+    assert f"episodes/{id_}/partie-N.js" in c
 
 
-def test_video_sans_rendu_json(s_video, conn, horloge, gh):
-    lanceur = LanceurVideo(s_video, rendu_json=False)
+@pytest.mark.parametrize(
+    ("rendu_json", "message"),
+    [
+        (None, "rendu.json"),
+        ('{"skill": "video-2d-histoire", "parties": 4}', "de 1 à 3"),
+        ('{"skill": "video-2d-histoire", "parties": "2"}', "entier"),
+        ("pas du json", "illisible"),
+    ],
+)
+def test_video_rendu_json_refuse(s_video, conn, horloge, gh, rendu_json, message):
+    lanceur = LanceurVideo(s_video, rendu_json=rendu_json)
     _, t = lancer(s_video, conn, horloge, gh, lanceur)
-    assert t["statut"] == "echouee" and "rendu.json" in t["erreur"]
+    assert t["statut"] == "echouee" and message in t["erreur"]
     assert lanceur.rendus == [] and t["video"] is None
+
+
+def test_video_une_partie_par_defaut(s_video, conn, horloge, gh):
+    lanceur = LanceurVideo(s_video, rendu_json='{"skill": "video-2d-histoire"}')
+    id_, t = lancer(s_video, conn, horloge, gh, lanceur)
+    assert t["statut"] == "reussie" and t["video"] == str(s_video.video.envois / f"{id_}-1.mp4")
 
 
 def test_video_rendu_en_echec(s_video, conn, horloge, gh):
     _, t = lancer(s_video, conn, horloge, gh, LanceurVideo(s_video, code_rendu=2))
-    assert t["statut"] == "echouee" and "Blender a planté" in t["erreur"]
+    assert t["statut"] == "echouee" and "Chromium a planté" in t["erreur"]
     _, t = lancer(s_video, conn, horloge, gh, LanceurVideo(s_video, interruption="delai"))
     assert t["statut"] == "echouee" and "trop long" in t["erreur"]
 
@@ -210,29 +297,39 @@ def test_colonne_video_ajoutee_a_une_base_existante(tmp_path):
     db.connecter(tmp_path / "budget.db", db.SCHEMA_BUDGET)  # autre base : ignorée
 
 
-def test_notification_avec_video(settings, conn, horloge):
+def test_notification_avec_plusieurs_videos(settings, conn, horloge):
     conn.execute(
         "INSERT INTO taches (cree_le, projet, titre, consigne, max_tours, statut, nonce, video) "
-        "VALUES (?, 'videos', 'Le phare', 'c', 1, 'reussie', 'n', '/srv/agent/videos/1.mp4')",
-        (horloge().isoformat(),),
+        "VALUES (?, 'videos', 'Le phare', 'c', 1, 'reussie', 'n', ?)",
+        (horloge().isoformat(), "/srv/agent/videos/1-1.mp4\n/srv/agent/videos/1-2.mp4"),
     )
     service = ServiceControle(settings, conn, 42, budget=None, horloge=horloge)  # type: ignore[arg-type]
     (n,) = service.notifications()
-    assert n.video == "/srv/agent/videos/1.mp4"
+    assert n.videos == ["/srv/agent/videos/1-1.mp4", "/srv/agent/videos/1-2.mp4"]
 
 
 # ---------------------------------------------------------------- scripts
 def test_lanceur_rendre():
     texte = (RACINE / "claude" / "agent-codeur").read_text(encoding="utf-8")
     assert "rendre)" in texte and '--add-dir "$RENDUS"' in texte
-    assert "^[0-9]{1,9}$" in texte and "^video-[a-z0-9-]{1,40}$" in texte
-    assert "nice -n" in texte and "rm -rf shots" in texte
-    assert "claude" not in texte.split("rendre)")[1].split(";;")[0].replace(".claude", "")
+    assert "^[0-9]{1,9}$" in texte and "^video-[a-z0-9-]{1,40}$" in texte and "^[1-9]$" in texte
+    bloc = texte.split("rendre)")[1].split(";;")[0]
+    assert "partie-$k" in bloc and "nice -n" in bloc and "alleger" in bloc
+    assert "claude" not in bloc.replace(".claude", "")
+    assert "voix_azure" not in bloc, "le rendu final n'a pas besoin de la clé Azure"
+    for ancien in ("blender", "voix-nano", "whisper", "VIDEO_ECHELLE"):
+        assert ancien not in texte.lower(), ancien
 
 
 def test_installation_video():
     script = (RACINE / "scripts" / "08_video.sh").read_text(encoding="utf-8")
-    assert "sha256sum -c" in script, "archive Blender vérifiée"
+    assert not (RACINE / "scripts" / "07_voix.sh").exists()
+    for retire in ("/opt/blender", "/usr/local/bin/video-blender", "/opt/moss-tts-nano",
+                   "/usr/local/bin/voix-nano", "/usr/local/share/agent-vps/voix", "video-3d-*",
+                   "apt-get purge -y xvfb"):  # fmt: skip
+        assert retire in script, retire
+    assert "playwright==$PLAYWRIGHT_VERSION" in script and "install --only-shell chromium" in script
+    assert "install -o root -g codeur -m 640" in script and "chmod 640" in script
     assert "Bash(ffmpeg *),Bash(ffprobe *)" in script
     # root n'écrit jamais dans les dossiers de codeur : tout passe par c (sudo -u codeur)
     racine = [ligne for ligne in script.splitlines() if not re.match(r"\s*(if )?c ", ligne)]
@@ -240,12 +337,17 @@ def test_installation_video():
         ligne
         for ligne in racine
         if re.match(
-            r"\s*(rm|mv|cp|tar|chmod|chown|mkdir|ffmpeg)\b.*\$(SKILLS|RENDUS|mesure|essai)", ligne
+            r"\s*(rm|mv|cp|tar|chmod|chown|mkdir|sed|ffmpeg)\b.*\$(SKILLS|RENDUS|essai)", ligne
         )
     ]
+    # la clé Azure n'est jamais passée en argument (visible dans ps)
+    assert "AZURE_SPEECH_KEY=" not in script
     conf = (RACINE / "config" / "video.conf.example").read_text(encoding="utf-8")
-    assert 'VIDEO_MOTEUR="cycles"' in conf and "TELEGRAM_MAX_MO=48" in conf
+    assert (
+        re.search(r'^PLAYWRIGHT_VERSION="\d+\.\d+\.\d+"$', conf, re.M)
+        and "TELEGRAM_MAX_MO=48" in conf
+    )
     gitignore = (RACINE / ".gitignore").read_text(encoding="utf-8")
-    assert "voix/banque/*" in gitignore
-    unite = (RACINE / "systemd" / "agent-executeur.service").read_text(encoding="utf-8")
-    assert "MemoryMax=6G" in unite
+    assert "voix/" in gitignore and "videos/" in gitignore
+    deploiement = (RACINE / "pc" / "deploiement.ps1").read_text(encoding="utf-8")
+    assert "-Voix" not in deploiement and "agent-vps-voix" not in deploiement

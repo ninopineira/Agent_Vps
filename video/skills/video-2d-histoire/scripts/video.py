@@ -1,4 +1,4 @@
-"""Vidéos 2D racontées (skill video-2d-histoire) : voix Azure, images de contrôle, rendu final.
+"""Vidéos 2D racontées (skill video-2d-histoire) : voix, images de contrôle, rendu final.
 
 Usage (une partie = un dossier qui contient histoire.js, ex. /home/codeur/rendus/12/partie-1) :
     python3 video.py voix   <partie>                  voix de chaque phrase (Azure, cache) -> voix/
@@ -6,8 +6,13 @@ Usage (une partie = un dossier qui contient histoire.js, ex. /home/codeur/rendus
     python3 video.py rendu  <partie> [--fps 30]       video.mp4 (au moins DUREE_MIN secondes)
 
 La page (assets/page.html + moteur.js + histoire.js) est rendue image par image par Chromium sans
-écran (Playwright), sans accès au réseau. Voix : API REST de synthèse vocale d'Azure ; clé et région
-dans AZURE_SPEECH_KEY et AZURE_SPEECH_REGION (fournies par le lanceur sur le VPS).
+écran (Playwright), sans accès au réseau. Voix, selon VOIX_MOTEUR (posé par le lanceur sur le VPS) :
+- « azure » (défaut) : API REST de synthèse vocale d'Azure, clé et région dans AZURE_SPEECH_KEY et
+  AZURE_SPEECH_REGION ;
+- « clone » : voix clonée du créateur, calculée sur place par voix_clone.py (Chatterbox) avec le Python
+  VOIX_PY, l'extrait VOIX_REFERENCE et les modèles de VOIX_MODELES ; plusieurs minutes par phrase ;
+- « clone-au-rendu » : pendant le travail de Claude, rien n'est synthétisé (durées estimées) ; la voix
+  clonée est faite au rendu final.
 """
 
 from __future__ import annotations
@@ -156,6 +161,82 @@ def empreinte(texte: str, voix: str, debit: str) -> str:
     return hashlib.sha256(f"{voix}|{debit}|{texte}".encode()).hexdigest()[:16]
 
 
+# ------------------------------------------------------------------ voix clonée (Chatterbox)
+# Après Chatterbox : 15 % plus rapide (même hauteur), un peu plus clair, clics retirés, fondus de 10 à
+# 30 ms ; converti en WAV 48 kHz mono 16 bits, comme Azure.
+TRAITEMENT_CLONE = (
+    "atempo=1.15,equalizer=f=250:t=o:w=1.2:g=-2,equalizer=f=3000:t=o:w=1.5:g=2.5,highshelf=f=6500:g=2.5,"
+    "adeclick,afade=t=in:d=0.01,areverse,afade=t=in:d=0.03,areverse"
+)
+
+
+class VoixClonee:
+    """Processus voix_clone.py, lancé à la première phrase à synthétiser (les modèles sont lourds)."""
+
+    def __init__(self, dossier: Path) -> None:
+        self.dossier = dossier
+        self.py = os.environ.get("VOIX_PY", "")
+        self.reference = Path(os.environ.get("VOIX_REFERENCE", ""))
+        self.modeles = os.environ.get("VOIX_MODELES", "")
+        if not (self.py and Path(self.py).is_file()):
+            raise ErreurVideo("VOIX_PY absent : voix clonée non installée (scripts/08_video.sh)")
+        if not self.reference.is_file():
+            raise ErreurVideo(f"extrait de la voix absent : {self.reference}")
+        self.proc: subprocess.Popen | None = None
+
+    def nom(self) -> str:
+        """Identité de la voix pour le cache : extrait et traitement (un changement refait tout)."""
+        h = hashlib.sha256(self.reference.read_bytes() + TRAITEMENT_CLONE.encode()).hexdigest()
+        return f"clone-{h[:12]}"
+
+    def _ligne(self) -> str:
+        assert self.proc is not None and self.proc.stdout is not None
+        ligne = self.proc.stdout.readline()
+        if not ligne:
+            code = self.proc.wait()
+            cause = (
+                "tuée : mémoire insuffisante ? (dmesg, MemoryMax)"
+                if code == -9
+                else "voir ci-dessus"
+            )
+            raise ErreurVideo(f"voix clonée arrêtée (code {code}) : {cause}")
+        return ligne.strip()
+
+    def synthese(self, texte: str) -> bytes:
+        if self.proc is None:
+            env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", TQDM_DISABLE="1")
+            # librosa compile avec numba, qui garde ses caches à côté du paquet (en lecture seule)
+            env.setdefault("NUMBA_CACHE_DIR", str(Path.home() / ".cache" / "numba"))
+            self.proc = subprocess.Popen(
+                [self.py, str(Path(__file__).with_name("voix_clone.py")),
+                 "--reference", str(self.reference), "--modeles", self.modeles,
+                 "--fils", os.environ.get("VIDEO_FILS", "4")],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env,
+            )  # fmt: skip
+            if self._ligne() != "pret":
+                raise ErreurVideo("voix clonée : démarrage inattendu")
+        assert self.proc.stdin is not None
+        brut = self.dossier / "brut.wav"
+        self.proc.stdin.write(json.dumps({"texte": texte, "sortie": str(brut)}) + "\n")
+        self.proc.stdin.flush()
+        if self._ligne() != "ok":
+            raise ErreurVideo("voix clonée : réponse inattendue")
+        wav = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(brut), "-af", TRAITEMENT_CLONE,
+             "-ac", "1", "-ar", str(TAUX), "-f", "wav", "-"],
+            capture_output=True, check=True,
+        ).stdout  # fmt: skip
+        brut.unlink()
+        return wav
+
+    def fermer(self) -> None:
+        if self.proc is not None:
+            assert self.proc.stdin is not None
+            self.proc.stdin.close()
+            self.proc.wait()
+            self.proc = None
+
+
 # ------------------------------------------------------------------ page et navigateur
 def presentateur_images() -> str:
     """window.PRES_IMG si assets/presentateur/pres.json existe : poses et bouches en data: (PNG)."""
@@ -279,28 +360,28 @@ def cmd_voix(partie: Path) -> None:
     info = p.info
     p.fermer()
     cfg = info["config"]
+    moteur = os.environ.get("VOIX_MOTEUR", "azure")
+    if moteur == "clone-au-rendu":
+        total = info["total"]
+        print(
+            f"Voix clonée : faite au rendu final (plusieurs minutes par phrase). Durée estimée de "
+            f"la partie : {duree_affichee(total)}. Les images de contrôle utilisent ces estimations."
+        )
+        if total < DUREE_MIN:
+            print(f"ATTENTION : moins de {DUREE_MIN:.0f} s : ajoute des phrases ou des scènes.")
+        return
+    if moteur not in ("azure", "clone"):
+        raise ErreurVideo(f"VOIX_MOTEUR inconnu : {moteur!r}")
     cle = os.environ.get("AZURE_SPEECH_KEY", "")
     region = os.environ.get("AZURE_SPEECH_REGION", "")
     dossier = partie / "voix"
     dossier.mkdir(exist_ok=True)
-    fichier_index = dossier / "index.json"
-    index = json.loads(fichier_index.read_text()) if fichier_index.is_file() else {}
-    durees, bouche = [], []
-    for i, ph in enumerate(info["phrases"]):
-        texte = prononcer(ph["texte"], cfg["dire"])
-        h = empreinte(texte, cfg["voix"], cfg["debit"])
-        wav = dossier / f"{i:02d}.wav"
-        if index.get(str(i)) != h or not wav.is_file():
-            a = rogner(lire_wav(synthese(texte, cfg["voix"], cfg["debit"], cle, region)))
-            if not a:
-                raise ErreurVideo(f"phrase {i} : Azure a renvoyé un silence")
-            ecrire_wav(wav, a)
-            index[str(i)] = h
-            fichier_index.write_text(json.dumps(index), encoding="utf-8")
-        with wave.open(str(wav)) as w:
-            durees.append(round(w.getnframes() / TAUX, 3))
-        bouche.append(enveloppe(lire_wav(wav.read_bytes())))
-        print(f"{i:02d}  {durees[-1]:5.2f} s  {ph['texte'][:70]}", flush=True)
+    clone = VoixClonee(dossier) if moteur == "clone" else None
+    try:
+        durees, bouche = voix_phrases(info, cfg, dossier, clone, cle, region)
+    finally:
+        if clone is not None:
+            clone.fermer()
     (dossier / "durees.json").write_text(json.dumps(durees), encoding="utf-8")
     (dossier / "bouche.json").write_text(json.dumps(bouche), encoding="utf-8")
     p = Page(partie, durees)
@@ -309,6 +390,33 @@ def cmd_voix(partie: Path) -> None:
     print(f"{len(durees)} phrases ; durée de la partie : {duree_affichee(total)}")
     if total < DUREE_MIN:
         print(f"ATTENTION : moins de {DUREE_MIN:.0f} s : ajoute des phrases ou des scènes.")
+
+
+def voix_phrases(info, cfg, dossier: Path, clone, cle: str, region: str):
+    """WAV de chaque phrase (cache voix/index.json), durées et volume image par image (bouche)."""
+    fichier_index = dossier / "index.json"
+    index = json.loads(fichier_index.read_text()) if fichier_index.is_file() else {}
+    durees, bouche = [], []
+    nom = clone.nom() if clone else None
+    for i, ph in enumerate(info["phrases"]):
+        texte = prononcer(ph["texte"], cfg["dire"])
+        h = empreinte(texte, nom, "") if clone else empreinte(texte, cfg["voix"], cfg["debit"])
+        wav = dossier / f"{i:02d}.wav"
+        if index.get(str(i)) != h or not wav.is_file():
+            if clone:
+                a = rogner(lire_wav(clone.synthese(texte)))
+            else:
+                a = rogner(lire_wav(synthese(texte, cfg["voix"], cfg["debit"], cle, region)))
+            if not a:
+                raise ErreurVideo(f"phrase {i} : la synthèse a renvoyé un silence")
+            ecrire_wav(wav, a)
+            index[str(i)] = h
+            fichier_index.write_text(json.dumps(index), encoding="utf-8")
+        with wave.open(str(wav)) as w:
+            durees.append(round(w.getnframes() / TAUX, 3))
+        bouche.append(enveloppe(lire_wav(wav.read_bytes())))
+        print(f"{i:02d}  {durees[-1]:5.2f} s  {ph['texte'][:70]}", flush=True)
+    return durees, bouche
 
 
 def cmd_images(partie: Path, choix: list[int]) -> None:

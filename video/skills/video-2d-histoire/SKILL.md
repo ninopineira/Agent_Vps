@@ -1,11 +1,11 @@
 ---
 name: video-2d-histoire
-description: Fabrique des shorts verticaux 9:16 (TikTok, Reels, Shorts) de vulgarisation scientifique en motion design 2D (fond clair, cadres, schémas animés), avec un présentateur dessiné en bas de l'image qui explique, une voix neuronale Azure et des sous-titres mot à mot en gros caractères posés sur l'image. Chaque vidéo explique un phénomène ou un concept scientifique réel, avec des faits vérifiés et sourcés ; elle dure au moins une minute, et un sujet long peut être découpé en une série de 2 à 5 parties, toutes fabriquées dans la même tâche. Claude écrit le texte, dessine les schémas en SVG animé (code JavaScript), puis un navigateur sans écran rend la vidéo. À utiliser dès que je demande une vidéo, un short, un TikTok, une explication animée, une série en plusieurs parties, ou que je donne un thème pour une vidéo.
+description: Fabrique des shorts verticaux 9:16 (TikTok, Reels, Shorts) de vulgarisation scientifique en motion design 2D (fond clair, cadres, schémas animés), avec un présentateur dessiné en bas de l'image qui explique, la voix clonée du créateur (ou une voix Azure) et des sous-titres mot à mot en gros caractères posés sur l'image. Chaque vidéo explique un phénomène ou un concept scientifique réel, avec des faits vérifiés et sourcés ; elle dure au moins une minute, et un sujet long peut être découpé en une série de 2 à 5 parties, toutes fabriquées dans la même tâche. Claude écrit le texte, dessine les schémas en SVG animé (code JavaScript), puis un navigateur sans écran rend la vidéo. À utiliser dès que je demande une vidéo, un short, un TikTok, une explication animée, une série en plusieurs parties, ou que je donne un thème pour une vidéo.
 ---
 
 # Vulgarisation scientifique en motion design 2D (format TikTok)
 
-Chaîne : **histoire.js** (écrit par Claude : phrases + dessin + animation) → **voix Azure** de chaque phrase (`video.py voix`) → **images de contrôle** (`video.py images`) → **rendu** image par image par Chromium sans écran, puis montage ffmpeg avec la voix (`video.py rendu`, lancé par le système sur le VPS).
+Chaîne : **histoire.js** (écrit par Claude : phrases + dessin + animation) → **voix** de chaque phrase (`video.py voix`) → **images de contrôle** (`video.py images`) → **rendu** image par image par Chromium sans écran, puis montage ffmpeg avec la voix (`video.py rendu`, lancé par le système sur le VPS).
 
 Rien ne demande de carte graphique : une minute de vidéo se rend en une à deux minutes sur processeur.
 
@@ -32,8 +32,13 @@ Si le sujet mérite plus de 2 min, la découper en **2 à 5 parties** (5 au plus
 - Le moteur affiche seul « PARTIE 1/3 » au début et « SUITE : PARTIE 2 » à la fin (`partie`, `parties` dans `HISTOIRE`).
 - Même palette, mêmes éléments récurrents (fonctions de dessin, couleurs) et même voix dans toutes les parties : les mettre dans **`commun.js`** (dossier de la série), chargé avant chaque `histoire.js`.
 
-## Règle n° 1 : la voix (Azure)
+## Règle n° 1 : la voix
 
+Sur le VPS, la voix est réglée par le système, pas par toi :
+- **Voix clonée du créateur** : `video.py voix` répond « Voix clonée : faite au rendu final » et donne une **durée estimée** de la partie (règle des 60 s sur cette estimation). Rien n'est synthétisé pendant ton travail : la vraie voix est calculée au rendu final (plusieurs minutes par phrase), et les animations calées avec `sc.c`, `sc.v` et `sc.a` suivent toutes seules. `voix` et `debit` d'`HISTOIRE` sont alors ignorés ; `dire` sert toujours.
+- **Voix Azure** sinon, comme ci-dessous.
+
+Voix Azure :
 - Voix neuronales de l'API Azure Speech. Le **texte des phrases part chez Microsoft**, rien d'autre.
 - `voix` dans `HISTOIRE` : **la voix donnée par la consigne** (le bot Contrôle la fait tourner d'une vidéo à l'autre), sauf si l'utilisateur en demande une autre. **La même pour toutes les parties** d'une série. Sans voix dans la consigne, en choisir une dans ce tableau, en variant :
 
@@ -54,7 +59,7 @@ La consigne donne le **dossier de travail** (`/home/codeur/rendus/<n° de tâche
 1. **Choisir le sujet** (voir « Écrire le texte ») et le **nombre de parties** (1 s'il tient en 2 min).
 2. **Vérifier les faits** (voir « Exactitude scientifique ») et écrire `<dossier>/sources.md` : chaque chiffre et chaque affirmation non évidente, avec la source qui la confirme (titre et adresse).
 3. **Écrire** avec l'outil Write : `<dossier>/commun.js` (palette, fonctions de dessin partagées ; facultatif pour une seule partie), puis `<dossier>/partie-1/histoire.js`, `<dossier>/partie-2/histoire.js`… Regarder d'abord `assets/exemple/histoire.js` (« Pourquoi le ciel est bleu » : 5 scènes, 12 phrases, environ 1 min 07) pour la syntaxe, le style et le niveau de détail attendus, **pas pour son sujet**.
-4. Pour chaque partie : `python3 <skill>/scripts/video.py voix <dossier>/partie-N`. Affiche la durée de chaque phrase et **la durée de la partie** : sous 60 s, ajouter des phrases.
+4. Pour chaque partie : `python3 <skill>/scripts/video.py voix <dossier>/partie-N`. Affiche la durée de chaque phrase et **la durée de la partie** (estimée avec la voix clonée) : sous 60 s, ajouter des phrases.
 5. `python3 <skill>/scripts/video.py images <dossier>/partie-N` → une image par phrase (instant où elle se termine) dans `images/pNN.jpg`, et **`planche.jpg`** (toutes en vignettes). Regarder la planche (Read), puis les images douteuses en grand. Corriger, puis relancer seulement les phrases fautives : `--phrases 3,7`.
 6. Quand toutes les parties sont bonnes, écrire `<dossier>/rendu.json` :
    `{"skill": "video-2d-histoire", "titre": "<titre de la série>", "parties": <N>}`.

@@ -18,3 +18,14 @@ VIDEO_NICE=10
 
 # Taille maximale d'une vidéo envoyée par un bot Telegram (50 Mo) : au-delà, copie recompressée.
 TELEGRAM_MAX_MO=48
+
+# Voix des vidéos : « azure » (voix Azure, clé dans azure-voix.env) ou « clone » (ta voix clonée par
+# Chatterbox, calculée sur le VPS au rendu final ; installée par la section 7 de 08_video.sh).
+VOIX_MOTEUR="azure"
+# Python 3.11 de Chatterbox et ses modèles (root, lecture seule).
+VOIX_DIR="/opt/agent-vps-voix"
+# Extrait de ta voix (WAV de 10 à 30 s, root:codeur 640), copié depuis ton PC, jamais dans git.
+VOIX_REFERENCE="/etc/agent-vps/voix-reference.wav"
+# Versions des modèles (commits Hugging Face), testées sur le PC le 2026-12-09.
+CHATTERBOX_REVISION="5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18"
+WHISPER_REVISION="536b0662742c02347bc0e980a01041f333bce120"

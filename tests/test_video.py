@@ -334,6 +334,92 @@ def test_notification_avec_plusieurs_videos(settings, conn, horloge):
     assert n.videos == ["/srv/agent/videos/1-1.mp4", "/srv/agent/videos/1-2.mp4"]
 
 
+# ---------------------------------------------------------------- voix clonée
+def charger_voix_clone():
+    spec = importlib.util.spec_from_file_location("voix_clone", SKILL / "scripts" / "voix_clone.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)  # torch et Chatterbox ne sont importés que dans main()
+    return module
+
+
+def test_voix_clone_verifie_ce_que_whisper_entend():
+    vc = charger_voix_clone()
+    assert vc.mots("Les vagues, vues : espacées !") == ["l", "vagu", "vu", "espace"]
+    texte = "Résultat : du bleu nous arrive de partout dans le ciel."
+    assert vc.fidele(texte, "Résultat, du bleu nous arrive de partout dans le ciel.")
+    assert vc.fidele(texte, "Résultat, du bleu vous arrive de partout dans le ciel.")  # 1 erreur
+    assert not vc.fidele(texte, "Qu'un terminant du bleu nous arrive de partout dans le ciel.")
+    assert not vc.fidele(texte, "Résultat, bleu arrive partout le ciel bleu.")
+    assert vc.texte_dit(texte) == "Résultat, du bleu nous arrive de partout dans le ciel."
+
+
+class FaussePage:
+    """Page sans navigateur : trois phrases, durée estimée de 61 s."""
+
+    def __init__(self, partie, durees):
+        cfg = {"voix": "fr-FR-HenriNeural", "debit": "+0%", "dire": [["ADN", "A D N"]]}
+        phrases = [{"texte": t} for t in ("Un.", "L'ADN.", "Trois.")]
+        self.info = {"config": cfg, "phrases": phrases, "total": 61.0, "voix_ok": True}
+
+    def fermer(self):
+        pass
+
+
+@pytest.fixture
+def voix_clonee(monkeypatch, tmp_path):
+    reference = tmp_path / "ref.wav"
+    reference.write_bytes(wav([1000] * 100))
+    monkeypatch.setattr(video, "Page", FaussePage)
+    monkeypatch.setenv("VOIX_MOTEUR", "clone")
+    monkeypatch.setenv("VOIX_PY", str(Path(video.sys.executable)))
+    monkeypatch.setenv("VOIX_REFERENCE", str(reference))
+    dits = []
+
+    def synthese(self, texte):
+        dits.append(texte)
+        return wav([5000] * video.TAUX)  # une seconde
+
+    monkeypatch.setattr(video.VoixClonee, "synthese", synthese)
+    monkeypatch.setattr(video.VoixClonee, "fermer", lambda self: None)
+    partie = tmp_path / "partie-1"
+    partie.mkdir()
+    return partie, reference, dits
+
+
+def test_voix_clonee_et_son_cache(voix_clonee):
+    partie, reference, dits = voix_clonee
+    video.cmd_voix(partie)
+    assert dits == ["Un.", "L'A D N.", "Trois."]  # « dire » appliqué
+    assert json.loads((partie / "voix" / "durees.json").read_text()) == [1.0, 1.0, 1.0]
+    assert len(json.loads((partie / "voix" / "bouche.json").read_text())) == 3
+    video.cmd_voix(partie)
+    assert len(dits) == 3, "rien n'est refait si le texte et la voix n'ont pas changé"
+    reference.write_bytes(wav([2000] * 100))  # nouvel extrait : tout est refait
+    video.cmd_voix(partie)
+    assert len(dits) == 6
+
+
+def test_voix_clonee_au_rendu_ne_synthetise_rien(voix_clonee, monkeypatch, capsys):
+    partie, _, dits = voix_clonee
+    monkeypatch.setenv("VOIX_MOTEUR", "clone-au-rendu")
+    video.cmd_voix(partie)
+    assert dits == [] and not (partie / "voix").exists()
+    assert "faite au rendu final" in capsys.readouterr().out
+    monkeypatch.setenv("VOIX_MOTEUR", "autre")
+    with pytest.raises(video.ErreurVideo):
+        video.cmd_voix(partie)
+
+
+def test_voix_clonee_sans_installation(voix_clonee, monkeypatch, tmp_path):
+    partie, _, _ = voix_clonee
+    monkeypatch.setenv("VOIX_REFERENCE", str(tmp_path / "absent.wav"))
+    with pytest.raises(video.ErreurVideo, match="extrait"):
+        video.cmd_voix(partie)
+    monkeypatch.setenv("VOIX_PY", "")
+    with pytest.raises(video.ErreurVideo, match="VOIX_PY"):
+        video.cmd_voix(partie)
+
+
 # ---------------------------------------------------------------- scripts
 def test_lanceur_rendre():
     texte = (RACINE / "claude" / "agent-codeur").read_text(encoding="utf-8")
@@ -343,6 +429,10 @@ def test_lanceur_rendre():
     assert "partie-$k" in bloc and "nice -n" in bloc and "alleger" in bloc
     assert "claude" not in bloc.replace(".claude", "")
     assert "voix_azure" not in bloc, "le rendu final n'a pas besoin de la clé Azure"
+    # voix clonée : calculée au rendu (avant « rendu »), jamais pendant le travail de Claude Code
+    assert bloc.index('"$script" voix "$p"') < bloc.index('"$script" rendu "$p"')
+    executer = texte.split("executer)")[1].split(";;")[0]
+    assert "VOIX_MOTEUR=clone-au-rendu" in executer and "env_voix_rendu" not in executer
     for ancien in ("blender", "voix-nano", "whisper", "VIDEO_ECHELLE"):
         assert ancien not in texte.lower(), ancien
 
@@ -373,6 +463,14 @@ def test_installation_video():
         re.search(r'^PLAYWRIGHT_VERSION="\d+\.\d+\.\d+"$', conf, re.M)
         and "TELEGRAM_MAX_MO=48" in conf
     )
+    assert 'VOIX_MOTEUR="azure"' in conf and re.search(
+        r'^CHATTERBOX_REVISION="[0-9a-f]{40}"$', conf, re.M
+    )
+    assert "https://download.pytorch.org/whl/cpu" in script and "video/voix-clone.txt" in script
+    assert 'chown root:codeur "$VOIX_REFERENCE"' in script and "MemoryMax" in script
+    paquets = (RACINE / "video" / "voix-clone.txt").read_text(encoding="utf-8")
+    assert "chatterbox-tts==0.1.7" in paquets and "faster-whisper==1.2.1" in paquets
+    assert not re.search(r"^(torch|torchaudio|truststore)==", paquets, re.M)
     gitignore = (RACINE / ".gitignore").read_text(encoding="utf-8")
     assert "voix/" in gitignore and "videos/" in gitignore
     deploiement = (RACINE / "pc" / "deploiement.ps1").read_text(encoding="utf-8")

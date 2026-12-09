@@ -38,6 +38,7 @@ FORMAT_AZURE = "riff-48khz-16bit-mono-pcm"
 VOIX_VALIDE = re.compile(r"[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural")
 DEBIT_VALIDE = re.compile(r"[+-]\d{1,2}%")
 REGION_VALIDE = re.compile(r"[a-z0-9]{2,30}")
+IPS_BOUCHE = 30  # valeurs de volume par seconde pour la bouche du présentateur
 SEUIL_SILENCE = (
     300  # amplitude (sur 32 767) sous laquelle le début et la fin d'une phrase sont coupés
 )
@@ -160,13 +161,20 @@ def assembler(partie: Path) -> Path:
     histoire = partie / "histoire.js"
     if not histoire.is_file():
         raise ErreurVideo(f"{histoire} absent")
-    police = base64.b64encode((ASSETS / "fonts" / "Montserrat-Black.ttf").read_bytes()).decode()
+    polices = [
+        f'@font-face{{font-family:"Fira Sans";font-weight:{g};src:url(data:font/woff2;base64,'
+        f"{base64.b64encode((ASSETS / 'fonts' / f'FiraSans-{g}.woff2').read_bytes()).decode()})}}"
+        for g in (500, 700, 800)
+    ]
+    # Montserrat : secours pour les symboles absents de Fira Sans (₂, ⁴, →, ≈, √)
+    secours = base64.b64encode((ASSETS / "fonts" / "Montserrat-Black.ttf").read_bytes()).decode()
+    polices.append(f'@font-face{{font-family:"Titre";src:url(data:font/ttf;base64,{secours})}}')
     html = (ASSETS / "page.html").read_text(encoding="utf-8")
     commun = (
         partie.parent / "commun.js"
     )  # personnages et décors partagés par les parties d'une série
     morceaux = {
-        "/*POLICE*/": f'@font-face{{font-family:"Titre";src:url(data:font/ttf;base64,{police})}}',
+        "/*POLICE*/": "\n".join(polices),
         "/*MOTEUR*/": (ASSETS / "moteur.js").read_text(encoding="utf-8"),
         "/*COMMUN*/": commun.read_text(encoding="utf-8") if commun.is_file() else "",
         "/*HISTOIRE*/": histoire.read_text(encoding="utf-8"),
@@ -181,6 +189,17 @@ def assembler(partie: Path) -> Path:
 def lire_durees(partie: Path) -> list[float] | None:
     f = partie / "voix" / "durees.json"
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
+
+
+def enveloppe(a: array, fps: int = IPS_BOUCHE) -> list[float]:
+    """Volume de la voix image par image (0 à 1), pour ouvrir la bouche du présentateur."""
+    pas = TAUX // fps
+    rms = [
+        math.sqrt(sum(x * x for x in a[k : k + pas]) / max(1, len(a[k : k + pas])))
+        for k in range(0, len(a), pas)
+    ]
+    ref = sorted(rms)[int(len(rms) * 0.95)] if rms else 0
+    return [round(min(1.0, v / ref), 2) if ref > 0 else 0.0 for v in rms]
 
 
 class Page:
@@ -200,6 +219,9 @@ class Page:
         )
         if durees is not None:
             ctx.add_init_script(f"window.VOIX = {json.dumps(durees)};")
+            bouche = partie / "voix" / "bouche.json"
+            if bouche.is_file():
+                ctx.add_init_script(f"window.BOUCHE = {bouche.read_text(encoding='utf-8')};")
         self.page = ctx.new_page()
         erreurs: list[str] = []
         self.page.on("pageerror", lambda e: erreurs.append(str(e)))
@@ -248,7 +270,7 @@ def cmd_voix(partie: Path) -> None:
     dossier.mkdir(exist_ok=True)
     fichier_index = dossier / "index.json"
     index = json.loads(fichier_index.read_text()) if fichier_index.is_file() else {}
-    durees = []
+    durees, bouche = [], []
     for i, ph in enumerate(info["phrases"]):
         texte = prononcer(ph["texte"], cfg["dire"])
         h = empreinte(texte, cfg["voix"], cfg["debit"])
@@ -262,8 +284,10 @@ def cmd_voix(partie: Path) -> None:
             fichier_index.write_text(json.dumps(index), encoding="utf-8")
         with wave.open(str(wav)) as w:
             durees.append(round(w.getnframes() / TAUX, 3))
+        bouche.append(enveloppe(lire_wav(wav.read_bytes())))
         print(f"{i:02d}  {durees[-1]:5.2f} s  {ph['texte'][:70]}", flush=True)
     (dossier / "durees.json").write_text(json.dumps(durees), encoding="utf-8")
+    (dossier / "bouche.json").write_text(json.dumps(bouche), encoding="utf-8")
     p = Page(partie, durees)
     total = p.info["total"]
     p.fermer()

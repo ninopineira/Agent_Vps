@@ -136,6 +136,15 @@ def test_piste_place_chaque_phrase():
     assert p[video.TAUX] == 32767  # somme écrêtée
 
 
+def test_enveloppe_de_la_bouche():
+    pas = video.TAUX // video.IPS_BOUCHE
+    # 10 images de silence puis 10 images de voix forte : la bouche reste fermée puis s'ouvre
+    e = video.enveloppe(array("h", [0] * (10 * pas) + [8000, -8000] * (5 * pas)))
+    assert len(e) == 20 and e[:10] == [0.0] * 10 and min(e[10:]) == 1.0
+    assert video.enveloppe(array("h", [0] * pas)) == [0.0]
+    assert video.enveloppe(array("h")) == []
+
+
 def test_empreinte_change_avec_voix_debit_texte():
     e = video.empreinte("a", "fr-FR-HenriNeural", "+0%")
     assert e != video.empreinte("a", "fr-FR-DeniseNeural", "+0%")
@@ -166,6 +175,9 @@ def test_skill_video_2d():
     )
     assert (SKILL / "assets" / "fonts" / "Montserrat-Black.ttf").is_file()
     assert (SKILL / "assets" / "fonts" / "OFL.txt").is_file()
+    for g in (500, 700, 800):
+        assert (SKILL / "assets" / "fonts" / f"FiraSans-{g}.woff2").is_file()
+    assert "function presentateur" in moteur and "presentateur" in texte
     assert video.DUREE_MIN == 60
 
 

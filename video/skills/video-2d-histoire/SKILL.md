@@ -1,6 +1,6 @@
 ---
 name: video-2d-histoire
-description: Fabrique des shorts verticaux 9:16 (TikTok, Reels, Shorts) de vulgarisation scientifique en motion design 2D sobre (schémas animés, fond sombre), racontés par une voix neuronale Azure et sous-titrés mot à mot en gros caractères. Chaque vidéo explique un phénomène ou un concept scientifique réel, avec des faits vérifiés et sourcés ; elle dure au moins une minute, et un sujet long peut être découpé en une série de 2 à 5 parties, toutes fabriquées dans la même tâche. Claude écrit le texte, dessine les schémas en SVG animé (code JavaScript), puis un navigateur sans écran rend la vidéo. À utiliser dès que je demande une vidéo, un short, un TikTok, une explication animée, une série en plusieurs parties, ou que je donne un thème pour une vidéo.
+description: Fabrique des shorts verticaux 9:16 (TikTok, Reels, Shorts) de vulgarisation scientifique en motion design 2D (fond clair, cadres, schémas animés), avec un présentateur dessiné en bas de l'image qui explique, une voix neuronale Azure et des sous-titres mot à mot en gros caractères posés sur l'image. Chaque vidéo explique un phénomène ou un concept scientifique réel, avec des faits vérifiés et sourcés ; elle dure au moins une minute, et un sujet long peut être découpé en une série de 2 à 5 parties, toutes fabriquées dans la même tâche. Claude écrit le texte, dessine les schémas en SVG animé (code JavaScript), puis un navigateur sans écran rend la vidéo. À utiliser dès que je demande une vidéo, un short, un TikTok, une explication animée, une série en plusieurs parties, ou que je donne un thème pour une vidéo.
 ---
 
 # Vulgarisation scientifique en motion design 2D (format TikTok)
@@ -12,12 +12,13 @@ Rien ne demande de carte graphique : une minute de vidéo se rend en une à deux
 ## Le format
 
 - **Vertical 1080×1920, 30 images/s.**
-- **Style : flat design sobre, pour un public adulte.** Fond sombre et uni (bleu nuit, ardoise), éventuellement un quadrillage discret ; trois ou quatre couleurs d'accent, chacune avec un sens constant (le bleu pour la lumière bleue, l'orange pour la chaleur…) ; formes géométriques nettes, traits fins à moyens (3 à 7 px), sans gros contour noir. Le dessin **montre le mécanisme** : schémas, coupes, ondes, particules, flèches de force ou de mouvement, courbes, échelles, chiffres et étiquettes courtes en capitales.
-- **Rien d'enfantin** : pas de visages sur les objets, pas de gros yeux, de joues roses, de bulles de bande dessinée ni de mascotte. Un humain, si besoin, est une silhouette simple (rond et traits), sans visage. `visage()` et `bulle()` existent dans le moteur, mais on ne s'en sert pas.
+- **Style « motion design », pour un public adulte** : fond clair uni (`PAL.fond`), traits et textes en encre foncée, un accent rouille (`PAL.accent`) et quelques couleurs qui gardent toujours le même sens (le bleu pour la lumière bleue…). Chaque scène a un **en-tête** (numéro « 01 » en accent, titre court en encre, en haut à gauche). Les schémas vivent dans des **cadres** blancs à bord foncé et ombre décalée (`cadre`), avec des **pastilles** pour les étiquettes (`pastille`) ; police Fira Sans partout. Le dessin **montre le mécanisme** : schémas, coupes, ondes, particules, flèches, courbes, barres, chiffres. Les éléments arrivent en fondu qui monte, en « pop » ou se tracent.
+- **Le présentateur** : un personnage dessiné (le créateur de la chaîne, t-shirt blanc) occupe le bas de l'image pendant toute la vidéo. Le moteur l'anime seul : bouche calée sur la voix, clignements, respiration, un geste par phrase. Les gestes se choisissent avec `geste` dans une phrase (voir « Le présentateur ») ; sinon le moteur les alterne. Le présentateur suffit : pas d'autre personnage à visage.
+- **Rien d'enfantin** : pas de visages sur les objets, pas de gros yeux, de joues roses, de bulles de bande dessinée ni de mascotte. Un humain dans un schéma est une silhouette simple (rond et traits), sans visage. `visage()` et `bulle()` existent dans le moteur, mais on ne s'en sert pas.
 - **Un narrateur explique au grand public**, comme à un ami curieux qui n'a pas fait d'études scientifiques : clair, concret, sans ton de comptine ni blagues.
-- **Sous-titres automatiques** : trois mots au plus à la fois, très gros, blancs à contour noir, le mot dit en jaune. Le moteur s'en charge.
+- **Sous-titres automatiques**, posés sur l'image entre les schémas et le présentateur : trois mots au plus à la fois, très gros, en encre avec un contour blanc, le mot dit en accent. Le moteur s'en charge.
 - **Au moins 60 s par vidéo** (`video.py rendu` refuse en dessous). Viser 70 à 110 s par partie, soit environ **16 à 26 phrases** (une minute ≈ 150 mots).
-- **Remplir l'image** : chaque scène occupe toute la largeur (x 60 à 1020) et toute la hauteur utile au-dessus des sous-titres (y 300 à 1160), plus la bande y 1420 à 1700 sous les sous-titres. Des schémas grands, pas un petit dessin au milieu du vide. Dès la première phrase d'une scène, son décor ou son cadre est en place (graphique vide, axes, encadrés), et les éléments arrivent ensuite dedans. Sur la planche, aucune zone de plus d'un tiers de l'image ne doit rester vide.
+- **Remplir l'image** : chaque scène occupe toute la largeur (x 60 à 1020) et toute la zone des schémas (y 250 à 1060, sous l'en-tête). Des schémas grands, pas un petit dessin au milieu du vide. Dès la première phrase d'une scène, son décor ou son cadre est en place (graphique vide, axes, encadrés), et les éléments arrivent ensuite dedans. Sur la planche, aucune zone de plus d'un tiers de l'image ne doit rester vide.
 - **Toujours en mouvement** : ondes qui avancent, particules qui vibrent, flèches qui pulsent, courbes qui se tracent, lente rotation. Une image figée plus d'une seconde fait décrocher le spectateur.
 - **Accroche dans les 3 premières secondes** : une question que tout le monde s'est posée, ou un fait vrai et surprenant (« Votre corps contient assez de fer pour faire un clou »).
 
@@ -52,7 +53,7 @@ La consigne donne le **dossier de travail** (`/home/codeur/rendus/<n° de tâche
 
 1. **Choisir le sujet** (voir « Écrire le texte ») et le **nombre de parties** (1 s'il tient en 2 min).
 2. **Vérifier les faits** (voir « Exactitude scientifique ») et écrire `<dossier>/sources.md` : chaque chiffre et chaque affirmation non évidente, avec la source qui la confirme (titre et adresse).
-3. **Écrire** avec l'outil Write : `<dossier>/commun.js` (palette, fonctions de dessin partagées ; facultatif pour une seule partie), puis `<dossier>/partie-1/histoire.js`, `<dossier>/partie-2/histoire.js`… Regarder d'abord `assets/exemple/histoire.js` (« Pourquoi le ciel est bleu » : 4 scènes, 12 phrases, environ 50 s, trop court pour un rendu) pour la syntaxe, le style et le niveau de détail attendus, **pas pour son sujet**.
+3. **Écrire** avec l'outil Write : `<dossier>/commun.js` (palette, fonctions de dessin partagées ; facultatif pour une seule partie), puis `<dossier>/partie-1/histoire.js`, `<dossier>/partie-2/histoire.js`… Regarder d'abord `assets/exemple/histoire.js` (« Pourquoi le ciel est bleu » : 5 scènes, 12 phrases, environ 1 min 07) pour la syntaxe, le style et le niveau de détail attendus, **pas pour son sujet**.
 4. Pour chaque partie : `python3 <skill>/scripts/video.py voix <dossier>/partie-N`. Affiche la durée de chaque phrase et **la durée de la partie** : sous 60 s, ajouter des phrases.
 5. `python3 <skill>/scripts/video.py images <dossier>/partie-N` → une image par phrase (instant où elle se termine) dans `images/pNN.jpg`, et **`planche.jpg`** (toutes en vignettes). Regarder la planche (Read), puis les images douteuses en grand. Corriger, puis relancer seulement les phrases fautives : `--phrases 3,7`.
 6. Quand toutes les parties sont bonnes, écrire `<dossier>/rendu.json` :
@@ -60,7 +61,7 @@ La consigne donne le **dossier de travail** (`/home/codeur/rendus/<n° de tâche
    **Ne lance pas `video.py rendu`** : le système rend toutes les parties après toi, puis les envoie sur Telegram.
 7. Dans le dépôt, commiter seulement le texte : `episodes/<n° de tâche>/sources.md`, `episodes/<n° de tâche>/commun.js` et `episodes/<n° de tâche>/partie-N.js` (copies). Jamais d'image, d'audio ni de vidéo.
 
-Vérifications avant `rendu.json` : chaque partie ≥ 60 s avec la voix, aucune erreur JavaScript, sous-titres lisibles (rien d'important derrière), chaque fait du texte présent dans `sources.md`, aucun visage ni personnage mignon à l'image.
+Vérifications avant `rendu.json` : chaque partie ≥ 60 s avec la voix, aucune erreur JavaScript, sous-titres lisibles (rien d'important derrière), chaque fait du texte présent dans `sources.md`, aucun visage ni personnage mignon à l'image en dehors du présentateur, et rien d'important derrière lui.
 
 Économiser les tours : écrire chaque fichier en entier d'un coup, regarder la planche plutôt que chaque image, corriger plusieurs défauts à la fois.
 
@@ -103,14 +104,16 @@ HISTOIRE({
         "La lumière du Soleil est blanche.",      // dite et sous-titrée
         {texte: "Pourquoi ?", pause: 1.2},        // silence en plus après la phrase
         {texte: "…", sous_titre: false},          // dite sans sous-titre
+        {texte: "Regardez.", geste: "montre"},    // geste du présentateur pour cette phrase
       ],
       fin: 0.5,                                   // temps après la dernière phrase (s)
       construire(g, sc) {                         // dessine UNE fois dans le groupe SVG g
-        E("rect", {width: 1080, height: 1920, fill: "#0E1726"}, g);
-        const o = onde(g, "#4EA8FF");             // fonction de dessin (voir l'exemple)
+        E("rect", {width: 1080, height: 1920, fill: PAL.fond}, g);
+        const c = cadre(g, 80, 270, 920, 790);    // le cadre est là dès le début de la scène
+        const o = onde(c, PAL.bleu);              // fonction de dessin (voir l'exemple)
         return (lt, t) => {                       // appelée à CHAQUE image
           // lt = temps depuis le début de la scène, t = temps de la vidéo
-          o.set(120, 120 + 780 * sm(seg(lt, sc.a(1, 0), sc.a(1, .8))), 1500, 90, 30, t * 6);
+          o.set(120, 120 + 780 * sm(seg(lt, sc.a(1, 0), sc.a(1, .8))), 660, 90, 30, t * 6);
         };
       },
     },
@@ -134,23 +137,45 @@ HISTOIRE({
 | `cligne(t, phase)` | vrai pendant un clignement (toutes les 3,3 s) |
 | `nuage(parent, x, y, s)` | nuage blanc |
 | `eclat(parent, couleur)` | étincelle ou choc : `.set(x, y, progression 0..1)` |
-| `texte(parent, x, y, "…", taille, couleur)` | texte dans le décor (panneau, enseigne), police des sous-titres |
+| `PAL` | palette : `fond`, `surface`, `gris`, `encre`, `doux` (texte secondaire), `bord`, `accent`, `accentPale`, `ocre`, `ocrePale`, `vert`, `vertPale`, `bleu`, `bleuPale`, `rouge`, `violet` |
+| `cadre(parent, x, y, largeur, hauteur, {fond, r})` | encadré blanc à bord foncé et ombre décalée ; renvoie son groupe (dessiner dedans) |
+| `pastille(parent, x, y, "…", {fond, bord, couleur, taille})` | étiquette arrondie centrée en (x, y) ; son groupe a déjà une translation : pour l'animer, refaire `translate(x y) …` |
+| `texte(parent, x, y, "…", taille, couleur, ancre, poids)` | texte en Fira Sans (poids 700 par défaut, 500 pour un texte courant) |
 | `position(el, g)` | position d'un élément dans le repère de g (accrocher un fil, un objet tenu) |
-| `INK` | gris très foncé (`#24212B`) |
+| `INK` | encre (`#1F1A17`), comme `PAL.encre` |
 
 **Recettes** (toutes dans l'exemple) : élément animé = fonction qui dessine une fois puis renvoie `set(...)` (`onde`) ; trait qui s'allonge = extrémité en `lerp(début, fin, sm(seg(...)))` ; courbe qui se trace = chemin recalculé jusqu'à la fraction `p` ; éventail ou barre qui grandit = `scale` ou `width` animés ; apparition = `scale(back(seg(...)))` ; ondes qui se propagent = cercles dont le rayon suit `wrap(t…)` et dont l'opacité baisse ; pointillés qui avancent = `stroke-dashoffset` lié à `t` ; fondu entre deux états d'un schéma = deux groupes en opacité croisée ; couleur qui vire = `melange(a, b, p)` ; géométrie calculée (intersection d'un rayon et d'un cercle) plutôt que des positions au jugé.
 
+### Le présentateur
+
+Dessiné et animé par le moteur, au-dessus des scènes, de y ≈ 1300 jusqu'en bas. Gestes (`geste` dans une phrase) :
+
+| Geste | Quand |
+|---|---|
+| `ouvert` | bras ouverts : accueil, conclusion, « de partout » (automatique sur la première phrase) |
+| `explique` | mains devant la poitrine : explication posée |
+| `montre` | index levé vers le schéma : « regardez », un élément qui apparaît |
+| `doigt` | index levé près de l'épaule : un point important, un chiffre |
+| `question` | paumes vers le haut, tête penchée (automatique sur une phrase finie par « ? ») |
+| `joie` | bras levés : une révélation, une fin enthousiaste |
+| `neutre` | bras le long du corps |
+
+Sans `geste`, le moteur alterne `explique`, `montre`, `doigt` et `ouvert`. `presentateur: false` dans `HISTOIRE` le retire (rare).
+
 ### Zones de l'image
 
-- **Sous-titres** : bande y ≈ 1170 à 1420. Ne pas y mettre un chiffre, une étiquette ni un détail important.
-- **Bandeau de série** : y ≈ 150 à 230, pendant les 3 premières et les 3 dernières secondes.
-- **Interface TikTok** : colonne de boutons à droite (x > 930, y 1000 à 1700) et légende en bas (y > 1700) en partie couvertes. Garder l'action et les étiquettes entre x 60 et 900, et au-dessus de y 1700.
+- **En-tête** : y ≈ 110 à 230 (numéro et titre de la scène).
+- **Schémas** : y ≈ 250 à 1060, x 60 à 1020. Rien d'important plus bas.
+- **Sous-titres** : y ≈ 1090 à 1300, posés sur l'image. Ne rien y dessiner d'important.
+- **Présentateur** : y ≈ 1300 à 1920. Le fond de la scène peut continuer derrière lui, mais pas un schéma.
+- **Bandeau de série** : y ≈ 150 à 230, pendant les 3 premières et les 3 dernières secondes (il passe sur l'en-tête).
+- **Interface TikTok** : colonne de boutons à droite (x > 930, y 1000 à 1700) et légende en bas (y > 1700) en partie couvertes : le présentateur y est, rien d'autre.
 
 ## Pièges
 
 - **Tout doit être déterministe** : pas de `Math.random`, `Date`, `performance.now`, ni de `setTimeout` dans histoire.js ; tout se calcule à partir de `lt` et `t`.
 - **Aucune ressource externe** : le réseau est coupé pendant le rendu. Tout est dessiné en SVG (pas d'images ni de polices téléchargées).
-- **Symboles** : la police de `texte()` a les lettres grecques, indices, exposants et `× ≈ ± → √ °` (« N₂ », « λ = 450 nm », « 10⁹ »), mais pas tous les signes mathématiques (`∝` et l'exposant moins `⁻` manquent) : un caractère absent s'affiche mal, le vérifier sur les images.
+- **Symboles** : Fira Sans a les lettres grecques, `² ³ × ± °` ; les indices, autres exposants et `→ ≈ √` viennent d'une police de secours plus grasse, et `∝` et l'exposant moins `⁻` manquent : un caractère absent s'affiche mal, le vérifier sur les images.
 - Les identifiants SVG (`clipPath`, `linearGradient`) sont communs à toute la page : les préfixer par la scène (`id: "s2-ciel"`).
 - Les noms déclarés dans `commun.js` (`const`, `function`) ne doivent pas être redéclarés dans `histoire.js`.
 - Une erreur JavaScript arrête `video.py` avec le message et la ligne de `page.html` (fichier assemblé à côté de histoire.js) : la chercher là.
